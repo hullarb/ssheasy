@@ -9,7 +9,7 @@ services:
     # image: nginx:1.17-alpine
     restart: always
     ports:
-      - 8080:80
+      - 8083:80
     depends_on:
       - proxy
     # volumes:

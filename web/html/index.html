@@ -1,939 +1,1396 @@
 <!doctype html>
-<html>
-  <head>
-    <title>WebSSH Client</title>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>WebSSH Client</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2322d3a6'/%3E%3Cpath d='M9 11l6 5-6 5M17 22h7' stroke='%230b0f14' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 
-    
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css" integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T" crossorigin="anonymous">
+  <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css" />
+  <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="node_modules/@xterm/addon-search/lib/addon-search.js"></script>
+  <script src="node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+  <script src="node_modules/@xterm/addon-serialize/lib/addon-serialize.js"></script>
+  <script src="wasm_exec.js"></script>
 
-    <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css" />
-
-    <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js" integrity="sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js" integrity="sha384-UO2eT0CpHqdSJQ6hJty5KVphtPhzWj9WO1clHTMGa3JDZwrnQq4sF86dIHNDz0W1" crossorigin="anonymous"></script>
-    <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js" integrity="sha384-JjSmVgyd0p3pXB1rRibZUAYoIIy6OrQ6VrjIEaFf/nJGzIxFDsf4x0xIM+B07jRM" crossorigin="anonymous"></script>
-   
-
-    <!-- Xterm.js -->
-    <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
-    <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
-    <script src="node_modules/@xterm/addon-search/lib/addon-search.js"></script>
-    <script src="node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script> 
-    <script src="node_modules/@xterm/addon-serialize/lib/addon-serialize.js"></script> 
-
-  
-    <script src="wasm_exec.js"></script>
-    <script type="text/javascript">
-function fetchAndInstantiate(url, importObject) {
-  return fetch(url).then(response =>
-    response.arrayBuffer()
-  ).then(bytes =>
-    WebAssembly.instantiate(bytes, importObject)
-  ).then(results =>
-      results.instance
-  );
-}
-var go = new Go();
-var mod = fetchAndInstantiate("/main.wasm", go.importObject);
-window.onload = function() {
-  mod.then(function(instance) {
-    go.run(instance);
-    handleConnectFromQuery();
-  });
-  notReady = function() {
-    return  $("portInp").val() == "" || $('#hostInp').val() == "" || $('#usrInp').val() == "" ||
-      ($('#passInp').val() == "" && $('#pkInp').val() == "" && $('#webauthnKeySelect').val() == -1) 
-  }
-  pkFileOpen = function(evt) {
-    const input = event.target
-    if ('files' in input && input.files.length > 0) {
-      console.log("open" + input.files[0])
-	    placeFileContent(document.getElementById('pkInp'), input.files[0])
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #11161d;
+      --panel-2: #161c25;
+      --border: #222b37;
+      --border-strong: #2f3a49;
+      --text: #e6edf3;
+      --muted: #8b98a8;
+      --faint: #5c6878;
+      --accent: #22d3a6;
+      --accent-hover: #3ee0b7;
+      --accent-ink: #04241b;
+      --danger: #f87171;
+      --danger-bg: rgba(248, 113, 113, .1);
+      --info-bg: rgba(34, 211, 166, .08);
+      --radius: 10px;
+      --radius-sm: 7px;
+      --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
     }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+    }
+    html { scrollbar-color: #2a3340 transparent; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-thumb { background: #2a3340; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.5 var(--sans);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    button, input, select, textarea { font: inherit; color: inherit; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: rgba(255,255,255,.06);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+      word-break: break-all;
+    }
+    svg.icon { width: 16px; height: 16px; flex: none; }
+
+    /* ---------- App shell ---------- */
+    .app {
+      height: 100vh;
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 52px;
+      padding: 0 14px 0 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      min-width: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 650;
+      letter-spacing: -.01em;
+      font-size: 15px;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 26px; height: 26px;
+      border-radius: 7px;
+      background: var(--accent);
+      display: grid; place-items: center;
+      color: var(--accent-ink);
+    }
+    .brand-mark svg { width: 16px; height: 16px; }
+    .brand small { color: var(--faint); font-weight: 500; font-size: 12px; }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      max-width: 38vw;
+    }
+    .status .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--faint);
+      flex: none;
+    }
+    .status.connecting .dot { background: #fbbf24; animation: pulse 1s ease-in-out infinite; }
+    .status.connected { color: var(--text); }
+    .status.connected .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(34,211,166,.2); }
+    @keyframes pulse { 50% { opacity: .3; } }
+
+    .spacer { flex: 1; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .tool-sep { width: 1px; height: 22px; background: var(--border); margin: 0 6px; }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .12s, color .12s, border-color .12s;
+    }
+    .icon-btn:hover { background: var(--panel-2); color: var(--text); }
+    .icon-btn.active { background: var(--panel-2); color: var(--accent); border-color: var(--border); }
+    .icon-btn:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .icon-btn .label { font-size: 13px; }
+
+    /* search */
+    .search {
+      display: flex;
+      align-items: center;
+      height: 32px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0 2px 0 9px;
+      gap: 2px;
+      transition: border-color .12s;
+    }
+    .search:focus-within { border-color: var(--border-strong); }
+    .search svg.icon { color: var(--faint); width: 14px; height: 14px; }
+    .search input[type=text] {
+      border: 0; background: transparent; outline: none;
+      width: 150px; padding: 0 6px; font-size: 13px;
+    }
+    .search .mini {
+      height: 26px; min-width: 26px; padding: 0 6px;
+      border: 0; border-radius: 5px;
+      background: transparent; color: var(--muted); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 12px; font-family: var(--mono);
+    }
+    .search .mini:hover { background: var(--panel-2); color: var(--text); }
+    .search .mini[aria-pressed=true] { color: var(--accent); background: var(--panel-2); }
+
+    /* ---------- Banner (messages) ---------- */
+    .banner {
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 14px 10px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--info-bg);
+      color: var(--text);
+      font-size: 13.5px;
+      min-width: 0;
+    }
+    .banner.show { display: flex; }
+    .banner.error { background: var(--danger-bg); color: #fecaca; }
+    .banner .banner-icon { color: var(--accent); margin-top: 2px; }
+    .banner.error .banner-icon { color: var(--danger); }
+    .banner .banner-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .banner .banner-actions { display: flex; gap: 4px; flex: none; }
+    .banner .icon-btn { height: 26px; padding: 0 8px; }
+
+    /* ---------- Main ---------- */
+    .main {
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      min-height: 0;
+      min-width: 0;
+    }
+    body.is-connected .main { grid-template-columns: minmax(0, 1fr); }
+    body.is-connected .sidebar { display: none; }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 20px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      min-height: 0;
+    }
+    .sidebar h2 {
+      margin: 0 0 4px;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -.015em;
+    }
+    .sidebar .lead { margin: 0; color: var(--muted); font-size: 13px; }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--faint);
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .field > span { font-size: 12.5px; color: var(--muted); }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 10px; }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+
+    .input, .select, textarea.input {
+      width: 100%;
+      height: 36px;
+      padding: 0 11px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      outline: none;
+      transition: border-color .12s, box-shadow .12s;
+    }
+    textarea.input {
+      height: 72px;
+      padding: 8px 11px;
+      resize: vertical;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .input::placeholder { color: var(--faint); }
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(34,211,166,.15);
+    }
+    .select {
+      appearance: none;
+      padding-right: 32px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b98a8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      background-size: 14px;
+    }
+    .select option { background: var(--panel); }
+    input[type=number]::-webkit-inner-spin-button { opacity: .4; }
+
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .link-btn {
+      background: none; border: 0; padding: 0;
+      color: var(--accent); cursor: pointer; font-size: 12.5px;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .link-btn:hover { text-decoration: underline; }
+    .hint { font-size: 12px; color: var(--faint); }
+
+    .check {
+      display: flex; align-items: center; gap: 9px;
+      font-size: 13px; color: var(--muted); cursor: pointer;
+      user-select: none;
+    }
+    .check input {
+      appearance: none;
+      width: 16px; height: 16px; margin: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      background: var(--bg);
+      display: grid; place-items: center;
+      cursor: pointer;
+      flex: none;
+    }
+    .check input:checked { background: var(--accent); border-color: var(--accent); }
+    .check input:checked::after {
+      content: ""; width: 9px; height: 5px;
+      border: 2px solid var(--accent-ink); border-top: 0; border-right: 0;
+      transform: rotate(-45deg) translate(1px, -1px);
+    }
+    .check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 36px; padding: 0 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--panel-2);
+      color: var(--text);
+      font-weight: 550;
+      cursor: pointer;
+      transition: background .12s, border-color .12s, opacity .12s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #1c2430; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-block { width: 100%; height: 40px; }
+
+    details.adv { border-top: 1px solid var(--border); padding-top: 12px; }
+    details.adv summary {
+      cursor: pointer; list-style: none;
+      color: var(--muted); font-size: 12.5px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    details.adv summary::-webkit-details-marker { display: none; }
+    details.adv summary svg { transition: transform .15s; width: 12px; height: 12px; }
+    details.adv[open] summary svg { transform: rotate(90deg); }
+    details.adv .stack { margin-top: 12px; }
+
+    /* saved connections */
+    .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+    .history li {
+      display: flex; align-items: center;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      transition: background .12s, border-color .12s;
+    }
+    .history li:hover { background: var(--panel-2); border-color: var(--border); }
+    .history .load {
+      flex: 1; min-width: 0;
+      display: flex; align-items: center; gap: 10px;
+      background: none; border: 0; cursor: pointer;
+      padding: 7px 4px 7px 9px;
+      text-align: left;
+    }
+    .history .avatar {
+      width: 28px; height: 28px; border-radius: 7px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      display: grid; place-items: center; flex: none;
+      color: var(--muted);
+    }
+    .history .avatar svg { width: 14px; height: 14px; }
+    .history .meta { min-width: 0; display: flex; flex-direction: column; }
+    .history .meta b {
+      font-weight: 550; font-size: 13px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .history .meta small {
+      color: var(--faint); font-size: 11.5px; font-family: var(--mono);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .history .del {
+      opacity: 0;
+      background: none; border: 0; cursor: pointer;
+      color: var(--faint);
+      width: 30px; height: 30px; margin-right: 3px;
+      border-radius: 6px;
+      display: grid; place-items: center;
+    }
+    .history li:hover .del, .history .del:focus-visible { opacity: 1; }
+    .history .del:hover { color: var(--danger); background: var(--danger-bg); }
+    .empty { color: var(--faint); font-size: 12.5px; padding: 6px 2px; }
+
+    .sidebar-foot {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--faint);
+      display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+
+    /* ---------- Workspace (terminal + files) ---------- */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      padding: 12px;
+      gap: 12px;
+    }
+
+    #termContainer {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 160px;
+      min-width: 0;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    #termContainer:fullscreen { border: 0; border-radius: 0; }
+    /* xterm's FitAddon sizes the terminal from the computed size of the element
+       it is mounted in. Keep that element padding-free and absolutely positioned
+       so its size is always definite and exactly the drawable area; the visual
+       inset comes from the offsets instead. */
+    #terminal {
+      position: absolute;
+      inset: 10px 4px 6px 12px;
+      overflow: hidden;
+      padding: 0;
+    }
+    #termContainer:fullscreen #terminal { inset: 14px 6px 8px 16px; }
+    #terminal .xterm { height: 100%; }
+    #terminal .xterm-viewport {
+      background-color: transparent !important;
+      scrollbar-color: #2a3340 transparent;
+    }
+    #terminal .xterm-viewport::-webkit-scrollbar { width: 10px; }
+    #terminal .xterm-viewport::-webkit-scrollbar-thumb {
+      background: #2a3340; border-radius: 10px; border: 3px solid #0d1117;
+    }
+    #terminal .xterm-viewport::-webkit-scrollbar-track { background: transparent; }
+
+    #fileBrowserRow {
+      flex: 0 0 42%;
+      min-height: 200px;
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    #fileBrowserRow[hidden] { display: none; }
+    .panel-head {
+      display: flex; align-items: center; gap: 8px;
+      height: 38px; padding: 0 6px 0 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px; color: var(--muted);
+      flex: none;
+    }
+    .panel-head b { color: var(--text); font-weight: 600; }
+    .panel-head .icon-btn { height: 28px; padding: 0 7px; }
+    .iframe-container { flex: 1; min-height: 0; background: #fff; }
+    .iframe-container iframe { border: 0; width: 100%; height: 100%; display: block; }
+
+    /* Toolbar shown only when connected */
+    .when-connected { display: none !important; }
+    body.is-connected .when-connected { display: flex !important; }
+    body.is-connected .when-disconnected { display: none !important; }
+
+    /* ---------- Dialogs ---------- */
+    dialog {
+      width: min(500px, calc(100vw - 32px));
+      padding: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      background: var(--panel);
+      color: var(--text);
+      box-shadow: 0 24px 70px rgba(0,0,0,.55);
+    }
+    dialog.wide { width: min(600px, calc(100vw - 32px)); }
+    dialog::backdrop { background: rgba(3, 6, 10, .65); backdrop-filter: blur(3px); }
+    dialog[open] { animation: pop .16s ease-out; }
+    @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+    .dlg-head {
+      display: flex; align-items: center; gap: 12px;
+      padding: 18px 20px 0;
+    }
+    .dlg-head .dlg-icon {
+      width: 34px; height: 34px; border-radius: 9px;
+      display: grid; place-items: center; flex: none;
+      background: var(--info-bg); color: var(--accent);
+      border: 1px solid rgba(34,211,166,.25);
+    }
+    .dlg-head .dlg-icon.warn { background: rgba(251,191,36,.1); color: #fbbf24; border-color: rgba(251,191,36,.25); }
+    .dlg-head .dlg-icon.danger { background: var(--danger-bg); color: var(--danger); border-color: rgba(248,113,113,.25); }
+    .dlg-head h3 { margin: 0; font-size: 16px; font-weight: 650; flex: 1; }
+    .dlg-body { padding: 14px 20px 6px; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
+    .dlg-body p { margin: 0 0 10px; }
+    .dlg-body strong { color: var(--text); font-weight: 600; }
+    .dlg-foot {
+      display: flex; justify-content: flex-end; gap: 8px;
+      padding: 14px 20px 18px;
+    }
+    .fingerprint {
+      display: block;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      margin: 6px 0 12px;
+      word-break: break-all;
+    }
+    .radio-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .radio-card {
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      padding: 10px 12px; cursor: pointer; display: flex; gap: 10px;
+      background: var(--bg);
+    }
+    .radio-card:has(input:checked) { border-color: var(--accent); background: var(--info-bg); }
+    .radio-card input { accent-color: var(--accent); margin-top: 3px; }
+    .radio-card b { display: block; color: var(--text); font-weight: 550; font-size: 13px; }
+    .radio-card small { color: var(--faint); font-size: 11.5px; line-height: 1.35; display: block; }
+    .note {
+      border-left: 2px solid #fbbf24;
+      padding: 4px 0 4px 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 1100px) {
+      .icon-btn .label { display: none; }
+      .search input[type=text] { width: 110px; }
+    }
+    @media (max-width: 820px) {
+      body { overflow: auto; }
+      .app { height: auto; min-height: 100dvh; }
+      .main { grid-template-columns: minmax(0, 1fr); }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--border); overflow: visible; }
+      .workspace { min-height: 70dvh; }
+      body.is-connected { overflow: hidden; }
+      body.is-connected .app { height: 100dvh; }
+      .brand small, .tool-sep { display: none; }
+      .status { max-width: 30vw; }
+      .search { display: none !important; }
+      .workspace { padding: 8px; gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- SVG icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7l5 5-5 5M13 18h6"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-tunnel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5h.01"/></symbol>
+      <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app">
+    <!-- Top bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark"><svg><use href="#i-term"/></svg></span>
+        <span>WebSSH <small>by ssheasy</small></span>
+      </div>
+      <div id="conInf" class="status" title="Not connected"><span class="dot"></span><span class="status-text">Not connected</span></div>
+      <div class="spacer"></div>
+
+      <div class="toolbar when-connected">
+        <div class="search" role="search">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input id="searchTxt" type="text" placeholder="Find in terminal" aria-label="Find in terminal">
+          <button id="matchCaseChb" class="mini" type="button" aria-pressed="false" title="Match case">Aa</button>
+          <button class="mini" type="button" title="Find previous (Shift+Enter)" onclick="findInTerm(true)"><svg class="icon"><use href="#i-up"/></svg></button>
+          <button class="mini" type="button" title="Find next (Enter)" onclick="findInTerm(false)"><svg class="icon"><use href="#i-down"/></svg></button>
+        </div>
+        <span class="tool-sep"></span>
+        <button type="button" class="icon-btn" onclick="openDialog('forwardModal')" title="Open a URL through an SSH tunnel">
+          <svg class="icon"><use href="#i-tunnel"/></svg><span class="label">Tunnel</span>
+        </button>
+        <button id="toggleFileBrowserBtn" type="button" class="icon-btn" title="Show file browser">
+          <svg class="icon"><use href="#i-folder"/></svg><span class="label">Files</span>
+        </button>
+        <button type="button" class="icon-btn" onclick="downloadHistory('ssheasy.txt');" title="Download the history of your terminal session">
+          <svg class="icon"><use href="#i-download"/></svg><span class="label">History</span>
+        </button>
+        <button type="button" class="icon-btn" onclick="toggleFullScreen();" title="Toggle fullscreen">
+          <svg class="icon"><use href="#i-expand"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Messages -->
+    <div id="banner" class="banner" role="status" aria-live="polite">
+      <svg class="icon banner-icon"><use id="bannerIconUse" href="#i-info"/></svg>
+      <div id="bannerBody" class="banner-body"></div>
+      <div class="banner-actions">
+        <button id="bannerCopy" type="button" class="icon-btn" hidden title="Copy public key"><svg class="icon"><use href="#i-copy"/></svg><span class="label">Copy</span></button>
+        <button type="button" class="icon-btn" onclick="hideBanner()" title="Dismiss"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+    </div>
+
+    <main class="main">
+      <!-- Connection panel -->
+      <aside id="conPan" class="sidebar">
+        <div>
+          <h2>New connection</h2>
+          <p class="lead">SSH straight from your browser — the client runs locally as WebAssembly.</p>
+        </div>
+
+        <form id="conForm" class="stack" autocomplete="on" onsubmit="event.preventDefault(); doConnect();">
+          <div class="section-title">Server</div>
+          <div class="grid-2">
+            <label class="field"><span>Host</span>
+              <input id="hostInp" class="input" type="text" placeholder="example.com" value="testssh" autocapitalize="off" spellcheck="false">
+            </label>
+            <label class="field"><span>Port</span>
+              <input id="portInp" class="input" type="number" min="1" max="65535" placeholder="22" value="22">
+            </label>
+          </div>
+          <label class="field"><span>Username</span>
+            <input id="usrInp" class="input" type="text" placeholder="root" value="root" autocapitalize="off" spellcheck="false" autocomplete="username">
+          </label>
+
+          <div class="section-title" style="margin-top:8px">Authentication</div>
+          <label class="field"><span>Password or key passphrase</span>
+            <input id="passInp" class="input" type="password" placeholder="••••••••" value="root" autocomplete="current-password">
+          </label>
+          <div class="field">
+            <div class="row-between">
+              <span style="font-size:12.5px;color:var(--muted)">Private key</span>
+              <label class="link-btn"><svg class="icon" style="width:13px;height:13px"><use href="#i-upload"/></svg>Load file<input id="pkFile" type="file" hidden></label>
+            </div>
+            <textarea id="pkInp" class="input" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" spellcheck="false"></textarea>
+          </div>
+          <div class="field">
+            <div class="row-between">
+              <span style="font-size:12.5px;color:var(--muted)">WebAuthn key</span>
+              <span style="display:flex;gap:12px">
+                <button type="button" class="link-btn" onclick="showCreatePublicKey();"><svg class="icon" style="width:13px;height:13px"><use href="#i-plus"/></svg>Create</button>
+                <a class="link-btn" href="webauthn.html" target="_blank" rel="noopener">Learn more</a>
+              </span>
+            </div>
+            <select id="webauthnKeySelect" class="select">
+              <option value="-1" selected>None</option>
+            </select>
+          </div>
+
+          <details class="adv">
+            <summary><svg><use href="#i-right"/></svg>Advanced</summary>
+            <div class="stack">
+              <label class="check" title="If checked then connection is not proxied through the websocket proxy of ssheasy, but it goes directly to the provided host and port. On the provided address a websocket proxy is expected to listen. Useful if you have your own proxy setup (like websockify or something similar).">
+                <input id="bypassProxyInp" type="checkbox"> Bypass proxy
+              </label>
+              <div class="hint">Connect directly to a websocket proxy (e.g. websockify) listening on the host and port above, instead of going through the ssheasy proxy.</div>
+            </div>
+          </details>
+
+          <button id="conBtn" type="submit" class="btn btn-primary btn-block">
+            <svg class="icon"><use href="#i-plug"/></svg><span id="conBtnLabel">Loading client…</span>
+          </button>
+        </form>
+
+        <div>
+          <div class="section-title">Recent connections</div>
+          <ul id="historyList" class="history"></ul>
+        </div>
+
+        <div class="sidebar-foot">
+          <span>&copy; 2019 Bela Hullar · info@ssheasy.com</span>
+          <a href="https://github.com/hullarb/ssheasy" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </aside>
+
+      <!-- Terminal + file browser -->
+      <section id="mainContentArea" class="workspace">
+        <div id="termContainer">
+          <div id="terminal"></div>
+        </div>
+        <div id="fileBrowserRow" hidden>
+          <div class="panel-head">
+            <svg class="icon"><use href="#i-folder"/></svg><b>Files</b><span class="spacer"></span>
+            <button type="button" class="icon-btn" title="Close file browser" onclick="updateFileBrowserVisibility(false)"><svg class="icon"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="iframe-container"><iframe id="fbFrame" title="File browser"></iframe></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Server fingerprint -->
+  <dialog id="fingerprintModal">
+    <div class="dlg-head">
+      <span class="dlg-icon warn"><svg class="icon"><use href="#i-shield"/></svg></span>
+      <h3>Verify server fingerprint</h3>
+    </div>
+    <div class="dlg-body">
+      <p>The server presented the following RSA key fingerprint:</p>
+      <code id="fingerprintMsg" class="fingerprint"></code>
+      <p>Make sure it matches your server's key before continuing.</p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn" onclick="closeDialog('fingerprintModal', 'no')">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="closeDialog('fingerprintModal', 'yes')">Trust &amp; connect</button>
+    </div>
+  </dialog>
+
+  <!-- Connection lost -->
+  <dialog id="reconnectModal">
+    <div class="dlg-head">
+      <span class="dlg-icon danger"><svg class="icon"><use href="#i-alert"/></svg></span>
+      <h3>Connection lost</h3>
+    </div>
+    <div class="dlg-body">
+      <p>The connection to your server was interrupted:</p>
+      <code id="connLostMsg" class="fingerprint"></code>
+      <p>Do you want to reconnect?</p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn" onclick="closeDialog('reconnectModal', 'no')">Close</button>
+      <button type="button" class="btn btn-primary" onclick="closeDialog('reconnectModal', 'yes')">Reconnect</button>
+    </div>
+  </dialog>
+
+  <!-- Create WebAuthn key -->
+  <dialog id="createKeyModal">
+    <form method="dialog" onsubmit="createPublicKey(document.getElementById('wauthnKeyName').value, document.querySelector('input[name=wauthnKeyType]:checked').value);">
+      <div class="dlg-head">
+        <span class="dlg-icon"><svg class="icon"><use href="#i-key"/></svg></span>
+        <h3>Create a WebAuthn key</h3>
+      </div>
+      <div class="dlg-body stack">
+        <label class="field"><span>Key name</span>
+          <input id="wauthnKeyName" class="input" type="text" placeholder="e.g. laptop-touchid" title="The name you can use later to select the key" required>
+        </label>
+        <div class="field"><span>Key type</span>
+          <div class="radio-cards">
+            <label class="radio-card" title="The key is stored and managed by the current browser">
+              <input type="radio" name="wauthnKeyType" id="wauthnKeyTypePlatform" value="platform" checked>
+              <span><b>Platform</b><small>Stored by this browser / OS</small></span>
+            </label>
+            <label class="radio-card" title="The key is stored and managed by an external device, eg. your phone or YubiKey">
+              <input type="radio" name="wauthnKeyType" id="wauthnKeyTypeCrossPlatform" value="cross-platform">
+              <span><b>Cross-platform</b><small>Phone, YubiKey or other device</small></span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn" onclick="closeDialog('createKeyModal')">Cancel</button>
+        <button id="wauthnKeyCreateBtn" type="submit" class="btn btn-primary" disabled>Create key</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- SSH tunnel -->
+  <dialog id="forwardModal" class="wide">
+    <form method="dialog" onsubmit="openWebTunel(document.getElementById('forwardUrlTxt').value);">
+      <div class="dlg-head">
+        <span class="dlg-icon"><svg class="icon"><use href="#i-tunnel"/></svg></span>
+        <h3>Open URL through SSH tunnel</h3>
+      </div>
+      <div class="dlg-body">
+        <p>Open a web endpoint that is only reachable from the server (or from other hosts the server can reach). The URL opens in a new browser tab.</p>
+        <input id="forwardUrlTxt" type="text" class="input" placeholder="http://localhost:8080" autocapitalize="off" spellcheck="false" style="margin:4px 0 12px">
+        <p class="hint">Always specify a full URL with protocol (http:// or https://). If a hostname doesn't work, try an IP address — hostnames are resolved by running <code>getent ahosts HOSTNAME</code> on the SSH server, which may not be available there.</p>
+        <p class="note">Beta: some web pages may fail to load or render partially broken.</p>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn" onclick="closeDialog('forwardModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Open</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+  // ---------------------------------------------------------------------------
+  // Globals shared with the Go/WASM side and the file browser iframe.
+  //   Go calls:   showErr, showMsg, connected, showServerKey, showReconnect,
+  //               getSelectedWebauthnKey, retrievePublicKey, term.write/onData
+  //   Go exposes: initConnection, acceptFingerprint, changeWindowSize,
+  //               parsePublicKey, forward, sftp*
+  //   iframe reads window.parent.home
+  // ---------------------------------------------------------------------------
+  var term, searchAddon, serializeAddon, fitAddon;
+  var home = "/";
+  var wasmReady = false;
+
+  const $id = (id) => document.getElementById(id);
+
+  // ----- WASM bootstrap -----
+  var go = new Go();
+  var mod = fetch("/main.wasm")
+    .then(r => r.arrayBuffer())
+    .then(bytes => WebAssembly.instantiate(bytes, go.importObject))
+    .then(res => res.instance);
+
+  window.addEventListener('load', function () {
+    mod.then(function (instance) {
+      go.run(instance);
+      wasmReady = true;
+      $id('conBtnLabel').textContent = 'Connect';
+      updateReady();
+      // Sync the pty with the size the terminal actually has now.
+      handleConnectFromQuery();
+    }).catch(function (err) {
+      showErr('Failed to load the SSH client: ' + escapeHtml(String(err)));
+    });
+  });
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
-  function placeFileContent(target, file) {
-    readFileContent(file).then(content => {
-      target.value = content
-      $('#conBtn').prop('disabled', notReady() ? true : false); 
-    }).catch(error => console.log(error))
+  // ----- Dialogs -----
+  // Each dialog resolves exactly once; Go's acceptFingerprint blocks on an
+  // unbuffered channel, so calling it twice would hang the page.
+  const dialogHandlers = {};
+  function openDialog(id, onClose) {
+    const d = $id(id);
+    d.returnValue = '';
+    dialogHandlers[id] = onClose || null;
+    if (!d.open) d.showModal();
+    const first = d.querySelector('input:not([type=radio]), .btn-primary');
+    if (first) setTimeout(() => first.focus(), 0);
+  }
+  function closeDialog(id, value) {
+    const d = $id(id);
+    if (d.open) d.close(value || '');
+  }
+  document.querySelectorAll('dialog').forEach(d => {
+    d.addEventListener('close', () => {
+      const h = dialogHandlers[d.id];
+      dialogHandlers[d.id] = null;
+      if (h) h(d.returnValue);
+      if (term && document.body.classList.contains('is-connected')) term.focus();
+    });
+    // click on backdrop closes
+    d.addEventListener('mousedown', e => { if (e.target === d) d.close(''); });
+  });
+
+  // ----- Messages -----
+  let bannerCopyText = null;
+  function setBanner(html, isError, copyText) {
+    const b = $id('banner');
+    if (!html) { hideBanner(); return; }
+    $id('bannerBody').innerHTML = html;
+    b.classList.toggle('error', !!isError);
+    $id('bannerIconUse').setAttribute('href', isError ? '#i-alert' : '#i-info');
+    bannerCopyText = copyText || null;
+    $id('bannerCopy').hidden = !bannerCopyText;
+    b.classList.add('show');
+  }
+  function hideBanner() { $id('banner').classList.remove('show'); bannerCopyText = null; }
+  $id('bannerCopy').addEventListener('click', function () {
+    if (!bannerCopyText) return;
+    navigator.clipboard.writeText(bannerCopyText).then(() => {
+      const l = this.querySelector('.label'); const t = l.textContent;
+      l.textContent = 'Copied'; setTimeout(() => l.textContent = t, 1400);
+    });
+  });
+
+  function setStatus(state, text) {
+    const s = $id('conInf');
+    s.classList.remove('connecting', 'connected');
+    if (state) s.classList.add(state);
+    s.querySelector('.status-text').textContent = text;
+    s.title = text;
   }
 
-  function readFileContent(file) {
-    const reader = new FileReader()
-    return new Promise((resolve, reject) => {
-      reader.onload = event => resolve(event.target.result)
-      reader.onerror = error => reject(error)
-      reader.readAsText(file)
-    })
+  showMsg = function (msg) {
+    setBanner(msg, false);
+  };
+
+  showErr = function (msg) {
+    setBanner(escapeHtml(msg), true);
+    document.body.classList.remove('is-connected');
+    setStatus(null, 'Not connected');
+    updateReady();
+    refit();
+  };
+
+  // ----- Connect form -----
+  function notReady() {
+    return $id('portInp').value === '' || $id('hostInp').value === '' || $id('usrInp').value === '' ||
+      ($id('passInp').value === '' && $id('pkInp').value === '' && $id('webauthnKeySelect').value == -1);
   }
+  function updateReady() { $id('conBtn').disabled = notReady() || !wasmReady; }
+  ['hostInp', 'portInp', 'usrInp', 'passInp', 'pkInp'].forEach(id => $id(id).addEventListener('input', updateReady));
+  $id('webauthnKeySelect').addEventListener('change', updateReady);
+
+  function startConnecting() {
+    $id('conBtn').disabled = true;
+    setStatus('connecting', 'Connecting to ' + $id('usrInp').value + '@' + $id('hostInp').value + '…');
+    hideBanner();
+  }
+
+  function doConnect() {
+    if (notReady() || !wasmReady) return;
+    startConnecting();
+    initConnection(term.rows, term.cols, $id('hostInp').value, Number($id('portInp').value),
+      $id('usrInp').value, $id('passInp').value, $id('pkInp').value,
+      $id('bypassProxyInp').checked, false, $id('webauthnKeySelect').value > -1);
+  }
+
+  $id('pkFile').addEventListener('change', function (evt) {
+    const input = evt.target;
+    if (input.files && input.files.length > 0) {
+      input.files[0].text().then(content => {
+        $id('pkInp').value = content;
+        updateReady();
+      }).catch(err => console.log(err));
+    }
+  });
+
+  // ----- Saved connections -----
+  function getHistory() { return JSON.parse(localStorage.getItem("historyList")) || []; }
 
   function deleteConnectionHistoryItem(i) {
-    var history = JSON.parse(localStorage.getItem("historyList")) || [];
-    history.splice(i,1);
+    const history = getHistory();
+    history.splice(i, 1);
     localStorage.setItem("historyList", JSON.stringify(history));
     renderHistoryList();
   }
 
   function saveHistory() {
-    var user = $('#usrInp').val()
-    var host = $('#hostInp').val() 
-    var port = $("#portInp").val()
-    var bypassProxy = $('#bypassProxyInp').is(':checked')
-    var wKey = $('#webauthnKeySelect').val();
-    var histItem = {user: user, host: host, port: port, bypassProxy: bypassProxy, webAuthnKey: wKey}
-    var history = JSON.parse(localStorage.getItem("historyList")) || [];
-    for(var i = 0, len = history.length; i < len; i++) {
-      var item = history[i]; 
-      if(item.user == user && item.host == host && item.port == port && item.bypassProxy == bypassProxy && (item.webAuthnKey == wKey || (item.webAuthnKey == undefined && wKey == -1))) {
-        return
+    const user = $id('usrInp').value, host = $id('hostInp').value, port = $id('portInp').value;
+    const bypassProxy = $id('bypassProxyInp').checked;
+    const wKey = $id('webauthnKeySelect').value;
+    const history = getHistory();
+    for (const item of history) {
+      if (item.user == user && item.host == host && item.port == port && item.bypassProxy == bypassProxy &&
+          (item.webAuthnKey == wKey || (item.webAuthnKey == undefined && wKey == -1))) {
+        return;
       }
     }
-    history.push(histItem);
+    history.push({ user, host, port, bypassProxy, webAuthnKey: wKey });
     localStorage.setItem("historyList", JSON.stringify(history));
     renderHistoryList();
   }
 
   function loadConnectionData(con) {
-    $('#usrInp').val(con.user)
-    $('#hostInp').val(con.host) 
-    $("#portInp").val(con.port)
-    $('#bypassProxyInp').prop('checked', con.bypassProxy)
-    if(con.webAuthnKey != undefined) {
-      $('#webauthnKeySelect').val(con.webAuthnKey )
-    }
+    $id('usrInp').value = con.user;
+    $id('hostInp').value = con.host;
+    $id('portInp').value = con.port;
+    $id('bypassProxyInp').checked = !!con.bypassProxy;
+    if (con.webAuthnKey != undefined) $id('webauthnKeySelect').value = con.webAuthnKey;
+    updateReady();
   }
 
   function renderHistoryList() {
-    var itemList = JSON.parse(localStorage.getItem("historyList")) || [];
-    var listContainer = document.getElementById("historyList");
-    listContainer.innerHTML = "";
-    var df = function(ind) {
-        return function() {
-          deleteConnectionHistoryItem(ind);
-        }
-      }
-    var lf = function(item) {
-      return function(event) {
-          loadConnectionData(item);
-      };
+    const items = getHistory();
+    const list = $id('historyList');
+    list.innerHTML = '';
+    if (items.length === 0) {
+      list.innerHTML = '<li class="empty">Connections you make will show up here.</li>';
+      return;
     }
-    for(var i = 0, len = itemList.length; i < len; i++) {
-      var item = itemList[i]; 
-      conStr = item.user + "@" + item.host + ":" + item.port
-      var listItem = document.createElement("li");
-      const el = document.createElement('div');
-      el.addEventListener('click', lf(item));
-      el.title = conStr;
-      el.appendChild(document.createTextNode(conStr));
-      var deleteBtn = document.createElement("button");
-      deleteBtn.innerHTML = "X";
-      deleteBtn.addEventListener('click', df(i));
-      listItem.appendChild(deleteBtn);
-      listItem.appendChild(el);
-      listContainer.appendChild(listItem);
+    // newest first
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      const li = document.createElement('li');
+      const conStr = item.user + '@' + item.host + ':' + item.port;
+
+      const load = document.createElement('button');
+      load.type = 'button';
+      load.className = 'load';
+      load.title = 'Load ' + conStr + ' (double-click to connect)';
+      load.innerHTML = '<span class="avatar"><svg><use href="#i-server"/></svg></span><span class="meta"><b></b><small></small></span>';
+      load.querySelector('b').textContent = item.host;
+      load.querySelector('small').textContent = item.user + ' · port ' + item.port + (item.bypassProxy ? ' · direct' : '');
+      load.addEventListener('click', () => loadConnectionData(item));
+      load.addEventListener('dblclick', () => { loadConnectionData(item); if (!notReady()) doConnect(); });
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.title = 'Remove ' + conStr;
+      del.innerHTML = '<svg class="icon" style="width:14px;height:14px"><use href="#i-x"/></svg>';
+      del.addEventListener('click', () => deleteConnectionHistoryItem(i));
+
+      li.append(load, del);
+      list.appendChild(li);
     }
   }
 
-  showServerKey = function(key) {
-    $('#fingerprintMsg').html("RSA key fingerprint is " + key + " <br>Are you sure you want to continue connecting (yes/no)?")
-    $('#fingerprintModal').modal('show')
-  }
+  // ----- Host key / connection state (called from Go) -----
+  showServerKey = function (key) {
+    $id('fingerprintMsg').textContent = key;
+    openDialog('fingerprintModal', v => acceptFingerprint(v === 'yes'));
+  };
 
-  connected = function(status, home) {
+  connected = function (status, home) {
     saveHistory();
-    // Explicitly hide messages and ensure conPan is hidden before calculations
-    $('#msg').html('').hide();
-    $('#errMsg').hide();
-    $('#conPan').hide();
-    $('#conBtn').prop('disabled',false); // Re-enable connect button
+    hideBanner();
+    document.body.classList.add('is-connected');
+    $id('conBtn').disabled = false;
+    setStatus('connected', status.replace(/^Connected to /, ''));
+    updateFileBrowserVisibility(home != "nil");
+    refit();
+    if (term) term.focus();
+  };
 
-    // Defer height calculation to allow DOM to settle, especially when called from Wasm
-    setTimeout(function() {
-        const headerRow = $('#headerRow');
-        const footerRow = $('#footerRow');
-        const mainContentArea = $('#mainContentArea');
+  showReconnect = function (errorMsg) {
+    const d = $id('reconnectModal');
+    $id('connLostMsg').textContent = errorMsg;
+    // stdout and stderr readers both report the failure; show the dialog once.
+    if (d.open) return;
+    setStatus(null, 'Disconnected');
+    openDialog('reconnectModal', v => reconnect(v === 'yes'));
+  };
 
-        let headerHeight = 0;
-        // Ensure elements exist and are visible before getting height
-        if (headerRow.length && headerRow.is(':visible')) {
-            headerHeight = headerRow.outerHeight(true) || 0;
-        }
-
-        let footerHeight = 0;
-        if (footerRow.length && footerRow.is(':visible')) {
-            footerHeight = footerRow.outerHeight(true) || 0;
-        }
-        
-        const viewportHeight = window.innerHeight; // Use viewport height directly
-
-        // Calculate available height for mainContentArea
-        const availableHeight = viewportHeight - headerHeight - footerHeight;
-                
-        if (availableHeight > 0) {
-            mainContentArea.css('height', availableHeight + 'px');
-        } else {
-            console.warn("JS: Calculated available height for mainContentArea is not positive. Check element selections, visibility, and window.innerHeight.");
-        }
-
-        // After setting mainContentArea height, if terminal is already visible, fit it.
-        if (typeof fitAddon !== 'undefined' && fitAddon && typeof term !== 'undefined' && term && $('#terminal').is(':visible')) {
-            fitAddon.fit();
-            console.log("JS: fitAddon.fit() called after initial mainContentArea height set.");
-        }
-    }, 100); // 100ms delay, can be adjusted
-
-    $('#conInf').html(status);
-    if(home != "nil") { 
-      updateFileBrowserVisibility(true);
+  reconnect = function (shouldReconnect) {
+    if (shouldReconnect) {
+      startConnecting();
+      initConnection(term.rows, term.cols, $id('hostInp').value, Number($id('portInp').value),
+        $id('usrInp').value, $id('passInp').value, $id('pkInp').value,
+        $id('bypassProxyInp').checked, false, $id('webauthnKeySelect').value > -1);
     } else {
+      document.body.classList.remove('is-connected');
+      setStatus(null, 'Not connected');
       updateFileBrowserVisibility(false);
+      updateReady();
+      refit();
     }
-    if (typeof term !== 'undefined' && term) {
-      term.focus();
-    }
-  }
+  };
 
   function handleConnectFromQuery() {
     const url = new URL(window.location.href);
-    if (url.pathname === "/connect") {
-      const params = url.searchParams;
-      const host = params.get("host");
-      const port = params.get("port") || 22;
-      const user = params.get("user");
-      const password = params.get("password");
-      // Optionally support pk and webauthnKey as well
-      const pk = params.get("pk") || "";
-      const webauthnKey = params.get("webauthnKey") || -1;
-      const doConnect = params.get("connect")  || "true";
+    if (url.pathname !== "/connect") return;
+    const params = url.searchParams;
+    const host = params.get("host");
+    const port = params.get("port") || 22;
+    const user = params.get("user");
+    const password = params.get("password");
+    const pk = params.get("pk") || "";
+    const webauthnKey = params.get("webauthnKey") || -1;
+    const doConnectParam = params.get("connect") || "true";
 
-      if (host) $('#hostInp').val(host);
-      if (port) $('#portInp').val(port);
-      if (user) $('#usrInp').val(user);
-      if (password) $('#passInp').val(password);
-      if (pk) $('#pkInp').val(pk);
-      if (webauthnKey != -1) $('#webauthnKeySelect').val(webauthnKey);
+    if (host) $id('hostInp').value = host;
+    if (port) $id('portInp').value = port;
+    if (user) $id('usrInp').value = user;
+    if (password) $id('passInp').value = password;
+    if (pk) $id('pkInp').value = pk;
+    if (webauthnKey != -1) $id('webauthnKeySelect').value = webauthnKey;
+    updateReady();
 
-      if (host && port && doConnect === "true") {
-        showMsg('Connecting...');
-        $('#conBtn').prop('disabled', true);
-        initConnection(
-          term.rows,
-          term.cols,
-          host,
-          Number(port),
-          user,
-          password,
-          pk,
-          $('#bypassProxyInp').is(':checked'),
-          false,
-          webauthnKey != -1
-        );
-      } else {
-        if(doConnect == "true") {
-          showErr("Missing required connection parameters in URL.");
-        }
-      }
+    if (host && port && doConnectParam === "true") {
+      startConnecting();
+      initConnection(term.rows, term.cols, host, Number(port), user, password, pk,
+        $id('bypassProxyInp').checked, false, webauthnKey != -1);
+    } else if (doConnectParam == "true") {
+      showErr("Missing required connection parameters in URL.");
     }
   }
 
+  // ----- File browser -----
+  var detachedFileBrowserIframe = null;
   function updateFileBrowserVisibility(show) {
-    const fileBrowserRow = $('#fileBrowserRow');
-    const toggleBtn = $('#toggleFileBrowserBtn');
-    const terminalEl = document.getElementById('terminal'); // Get the raw DOM element for offsetHeight
-    const termContainerEl = document.getElementById('termContainer');
-    const mainContentAreaEl = document.getElementById('mainContentArea');
-    const bodyContainerFluidEl = document.body.querySelector('.container-fluid'); // The main one
-    const iframeContainer = fileBrowserRow.find('.iframe-container'); // Get the parent of the iframe
-
-
-    if (show) { // File browser is being shown
-      console.log('Attempting to show file browser.');
-      fileBrowserRow.removeClass('d-none');
-      toggleBtn.text('Hide File Browser');
-       // Re-attach the iframe if it was detached
+    const row = $id('fileBrowserRow');
+    const btn = $id('toggleFileBrowserBtn');
+    if (show) {
+      row.hidden = false;
+      btn.classList.add('active');
+      btn.title = 'Hide file browser';
       if (detachedFileBrowserIframe) {
-           iframeContainer.append(detachedFileBrowserIframe);
-           detachedFileBrowserIframe = null; // Clear the stored reference
+        row.querySelector('.iframe-container').appendChild(detachedFileBrowserIframe);
+        detachedFileBrowserIframe = null;
       }
-      // Ensure the src is set (handles initial load and re-showing)
-      $("#fbFrame").attr("src","browser.html");
-    } else { // File browser is being hidden
-      console.log('Attempting to hide file browser.');
-      fileBrowserRow.addClass('d-none');
-      toggleBtn.text('Show File Browser');
-      const fileBrowserIframe = $('#fbFrame'); // Get the iframe element
-
-      // Detach the iframe from the DOM
-      if (fileBrowserIframe.length > 0) {
-          detachedFileBrowserIframe = fileBrowserIframe.detach(); // Detach and store
-      }
+      $id('fbFrame').src = 'browser.html';
+    } else {
+      row.hidden = true;
+      btn.classList.remove('active');
+      btn.title = 'Show file browser';
+      // Detach so the iframe (and its SFTP listing) is fully reloaded next time.
+      const f = $id('fbFrame');
+      if (f) detachedFileBrowserIframe = f.parentNode.removeChild(f);
     }
-
-    // After changing layout, tell xterm.js to refit.
-    // #terminal's parent containers should have resized due to CSS flex rules.
-    // Use setTimeout to allow the browser to reflow the layout first.
-    if (typeof fitAddon !== 'undefined' && fitAddon && typeof term !== 'undefined' && term) {
-      setTimeout(() => {
-        const currentTerminalHeight = terminalEl.offsetHeight;
-        if (currentTerminalHeight > 0) {
-            fitAddon.fit();
-            console.log(`After fitAddon.fit(): terminal rows: ${term.rows}, cols: ${term.cols}, new offsetHeight: ${terminalEl.offsetHeight}px`);
-        } else {
-            console.log('Terminal element has no height or is not visible, skipping fit.');
-        }
-      }, 150); // Increased delay to 150ms for more robust reflow waiting
-    }
+    refit();
   }
-  var detachedFileBrowserIframe = null; 
-  base64ToUint8Array = function(base64) {
-    const binaryString = atob(base64);
-    const len = binaryString.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
-    }
+  $id('toggleFileBrowserBtn').addEventListener('click', () => updateFileBrowserVisibility($id('fileBrowserRow').hidden));
+
+  // ----- WebAuthn -----
+  base64ToUint8Array = function (base64) {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;
-}
-  showCreatePublicKey = function() {
-    var canCreate = function() {
-      return $('#wauthnKeyName').val() != ""
-    }
-    $('#wauthnKeyName').keyup(function(){ $('#wauthnKeyCreateBtn').prop('disabled', canCreate() ? false : true); })
-    $('#wauthnKeyCreateBtn').prop('disabled',true)
-    $('#createKeyModal').modal('show');
-  }
-  
-  createPublicKey = function(name, type) {
-      const publicKeyCredentialCreationOptions = {
-          challenge: Uint8Array.from(
-            window.crypto.randomUUID(), c => c.charCodeAt(0)),
-          rp: {
-              name: "SSH Easy",
-              id: window.location.hostname,
-          },
-          user: {
-              id: Uint8Array.from(
-                window.crypto.randomUUID(), c => c.charCodeAt(0)),
-              name: name,
-              displayName: name,
-          },
-          pubKeyCredParams: [{alg: -7, type: "public-key"}], // -7: ES256 https://www.iana.org/assignments/cose/cose.xhtml#algorithms
-          authenticatorSelection: {
-              authenticatorAttachment: type,
-          },
-          timeout: 60000,
-          attestation: "direct"
-      };
+  };
 
-      navigator.credentials.create({
-          publicKey: publicKeyCredentialCreationOptions
-      }).then(function(creds) {
-        var pk = parsePublicKey(JSON.stringify(creds))
-        showMsg('Copy paster the following public key into your servers <i>authorized_keys</i> file: <code>' + pk.sshKey + '</code>')
-        pk.name = name
-        pk.type = type
-        console.log(pk)
-        saveWebauthnKey(pk);
-      })
+  showCreatePublicKey = function () {
+    $id('wauthnKeyName').value = '';
+    $id('wauthnKeyCreateBtn').disabled = true;
+    openDialog('createKeyModal');
+  };
+  $id('wauthnKeyName').addEventListener('input', function () {
+    $id('wauthnKeyCreateBtn').disabled = this.value.trim() === '';
+  });
+
+  function showPublicKey(prefix, sshKey) {
+    setBanner(prefix + ' <code>' + escapeHtml(sshKey) + '</code>', false, sshKey);
   }
+
+  createPublicKey = function (name, type) {
+    const opts = {
+      challenge: Uint8Array.from(window.crypto.randomUUID(), c => c.charCodeAt(0)),
+      rp: { name: "SSH Easy", id: window.location.hostname },
+      user: {
+        id: Uint8Array.from(window.crypto.randomUUID(), c => c.charCodeAt(0)),
+        name: name,
+        displayName: name,
+      },
+      pubKeyCredParams: [{ alg: -7, type: "public-key" }], // ES256
+      authenticatorSelection: { authenticatorAttachment: type },
+      timeout: 60000,
+      attestation: "direct"
+    };
+    navigator.credentials.create({ publicKey: opts }).then(function (creds) {
+      const pk = parsePublicKey(JSON.stringify(creds));
+      showPublicKey('Add this public key to your server\'s <code>authorized_keys</code> file:', pk.sshKey);
+      pk.name = name;
+      pk.type = type;
+      saveWebauthnKey(pk);
+    }).catch(function (err) {
+      setBanner('Could not create WebAuthn key: ' + escapeHtml(String(err)), true);
+    });
+  };
+
+  function getWebauthnKeys() { return JSON.parse(localStorage.getItem("webauthnKeys")) || []; }
 
   function saveWebauthnKey(pk) {
-    var keys = JSON.parse(localStorage.getItem("webauthnKeys")) || [];
+    const keys = getWebauthnKeys();
     keys.push(pk);
     localStorage.setItem("webauthnKeys", JSON.stringify(keys));
     renderWebauthnKeySelector();
+    $id('webauthnKeySelect').value = keys.length - 1;
+    updateReady();
   }
 
   function renderWebauthnKeySelector() {
-    var itemList = JSON.parse(localStorage.getItem("webauthnKeys")) || [];
-    var listContainer = $('#webauthnKeySelect');
-    listContainer.empty()
-    listContainer.append($('<option>', {
-        value: -1,
-        text: "Select Webauthn Key"
-    }));
-    for(var i = 0, len = itemList.length; i < len; i++) {
-      var pk = itemList[i]; 
-      listContainer.append($('<option>', {
-          value: i,
-          text: pk.name
-      }));
-    }
-    $('#webauthnKeySelect').on('change', function(e){
-      if (this.value == null || this.value == -1) {
-        showMsg('') 
-        return
-      }
-      var pk = itemList[this.value]; 
-      showMsg('Selected public key: <code>' + pk.sshKey + '</code>')
-    });
+    const keys = getWebauthnKeys();
+    const sel = $id('webauthnKeySelect');
+    sel.innerHTML = '';
+    sel.add(new Option(keys.length ? 'None' : 'None — create one to use it', -1));
+    keys.forEach((pk, i) => sel.add(new Option(pk.name + (pk.type ? ' (' + pk.type + ')' : ''), i)));
   }
+  $id('webauthnKeySelect').addEventListener('change', function () {
+    if (this.value == null || this.value == -1) { hideBanner(); return; }
+    const pk = getWebauthnKeys()[this.value];
+    if (pk) showPublicKey('Selected public key:', pk.sshKey);
+  });
 
-  getSelectedWebauthnKey = function() {
-    var itemList = JSON.parse(localStorage.getItem("webauthnKeys"));
-    return itemList[$('#webauthnKeySelect').val()]
-  }
+  getSelectedWebauthnKey = function () {
+    return getWebauthnKeys()[$id('webauthnKeySelect').value];
+  };
 
-  retrievePublicKey = function(challenge) {
-    if($('#webauthnKeySelect').val() == -1){
-      console.log("No key selected")
-      return Promise.reject("No key selected")
+  retrievePublicKey = function (challenge) {
+    if ($id('webauthnKeySelect').value == -1) {
+      return Promise.reject("No key selected");
     }
-    pk = getSelectedWebauthnKey()
-    var rawID = base64ToUint8Array(pk.ID)
-    const publicKeyCredentialRequestOptions = {
+    const pk = getSelectedWebauthnKey();
+    return navigator.credentials.get({
+      publicKey: {
         challenge: base64ToUint8Array(challenge),
         timeout: 60000,
-        allowCredentials: [
-            {
-                type: "public-key",
-                id: rawID,
-            }
-        ]
-    }
-    return navigator.credentials.get({
-        publicKey: publicKeyCredentialRequestOptions
+        allowCredentials: [{ type: "public-key", id: base64ToUint8Array(pk.ID) }]
+      }
     });
+  };
+
+  // ----- Terminal tools -----
+  function findInTerm(previous) {
+    const q = $id('searchTxt').value;
+    if (!q || !searchAddon) return;
+    const opts = { caseSensitive: $id('matchCaseChb').getAttribute('aria-pressed') === 'true' };
+    previous ? searchAddon.findPrevious(q, opts) : searchAddon.findNext(q, opts);
   }
+  $id('searchTxt').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); findInTerm(e.shiftKey); }
+    if (e.key === 'Escape') { e.target.value = ''; searchAddon && searchAddon.clearDecorations(); term.clearSelection(); term.focus(); }
+  });
+  $id('matchCaseChb').addEventListener('click', function () {
+    this.setAttribute('aria-pressed', this.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+  });
 
-  showReconnect = function(errorMsg) {
-    $('#connLostMsg').html("The connection to your server was interrupted: " + errorMsg + "<br>Do you want to reconnect?")
-    $('#reconnectModal').modal('show')
-  }
-
-  reconnect = function(shouldReconnect) {
-    if(shouldReconnect) {
-      initConnection(term.rows, term.cols,$('#hostInp').val(),Number($('#portInp').val()),$('#usrInp').val(),$('#passInp').val(),$('#pkInp').val(), $('#bypassProxyInp').is(':checked'), false, $('#webauthnKeySelect').val() > -1);
-    }else {
-      $('#conPan').show();
-      updateFileBrowserVisibility(false); // Hide file browser
-    }
-  }
-
-  showMsg = function(msg) {
-    $('#errMsg').hide()
-    $('#msg').show()
-    $('#msg').html(msg);
-  } 
-
-  showErr = function(msg) {
-    $('#msg').hide();
-    $('#conPan').show();
-    $('#conBtn').prop('disabled',false);
-    $('#errMsg').show();
-    $('#errMsg').html(msg);
-  }
-
-  makeTermFullScreen = function(){
-    element = $('#termContainer').get(0);
-    if (element.requestFullscreen) {
-      element.requestFullscreen();
-    } else if (element.mozRequestFullScreen) {
-      element.mozRequestFullScreen();
-    } else if (element.webkitRequestFullscreen) {
-      element.webkitRequestFullscreen(Element.ALLOW_KEYBOARD_INPUT);
-    } else if (element.msRequestFullscreen) {
-      element.msRequestFullscreen();
-    }
-  }
-
-  exitFS = function() {
-    if (document.exitFullscreen) {
-      document.exitFullscreen();
-    } else if (document.mozCancelFullScreen) {
-      document.mozCancelFullScreen();
-    } else if (document.webkitExitFullscreen) {
-      document.webkitExitFullscreen();
-    } else if (document.msExitFullscreen) {
-      document.msExitFullscreen();
-    }
-  }
-
-   toggleFullScreen = function() {
+  toggleFullScreen = function () {
+    const el = $id('termContainer');
     if (!document.fullscreenElement) {
-      makeTermFullScreen();
-    } else if (document.exitFullscreen) {
-      exitFS();
+      (el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen).call(el);
+    } else {
+      (document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen).call(document);
     }
-}
-  downloadHistory = function(filename) {
-    var element = document.createElement('a');
-    element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(serializeAddon.serialize()));
-    element.setAttribute('download', filename);
+  };
 
-    element.style.display = 'none';
-    document.body.appendChild(element);
+  downloadHistory = function (filename) {
+    const a = document.createElement('a');
+    a.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(serializeAddon.serialize());
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
 
-    element.click();
-
-    document.body.removeChild(element);
-  }
-
-
+  // ----- Service worker based web tunnel -----
   async function registerSW() {
-    const reg = await navigator.serviceWorker.register('/sw.js');
-    navigator.serviceWorker.ready.then((registration) => {
-      console.log(`A service worker is active: ${registration.active}`);
+    await navigator.serviceWorker.register('/sw.js');
+    navigator.serviceWorker.ready.then(reg => console.log(`A service worker is active: ${reg.active}`));
+  }
+  if ('serviceWorker' in navigator) {
+    registerSW().then(() => console.log('SW registered')).catch(err => console.error('SW registration failed', err));
+
+    // The service worker posts { type: 'FETCH_INTERCEPT', data } messages; we
+    // run them through Go's `forward` and answer with FETCH_INTERCEPT_RESPONSE.
+    navigator.serviceWorker.addEventListener('message', async function (event) {
+      try {
+        const msg = event.data;
+        if (!msg || msg.type !== 'FETCH_INTERCEPT') return;
+        const req = msg.data || {};
+
+        const headersArr = [];
+        if (req.headers && typeof req.headers === 'object') {
+          for (const k of Object.keys(req.headers)) headersArr.push([k, req.headers[k]]);
+        }
+
+        let bodyUint8 = new Uint8Array(0);
+        if (req.body !== undefined && req.body !== null && req.body !== '') {
+          if (typeof req.body === 'string') bodyUint8 = new TextEncoder().encode(req.body);
+          else if (req.body instanceof ArrayBuffer) bodyUint8 = new Uint8Array(req.body);
+          else if (req.body instanceof Uint8Array) bodyUint8 = req.body;
+          else bodyUint8 = new TextEncoder().encode(String(req.body));
+        }
+
+        const requestObj = {
+          id: req.id,
+          host: req.host,
+          ssheasyHost: window.location.host,
+          sshClientID: req.sshClientID,
+          method: req.method,
+          url: req.url,
+          headers: headersArr,
+          body: bodyUint8,
+        };
+
+        const postResponseToSW = resp => {
+          const payload = { type: 'FETCH_INTERCEPT_RESPONSE', id: req.id, response: resp };
+          if (navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage(payload);
+          } else {
+            navigator.serviceWorker.ready.then(reg => { if (reg && reg.active) reg.active.postMessage(payload); }).catch(() => {});
+          }
+        };
+
+        if (typeof forward !== 'function') {
+          postResponseToSW({ status: 500, body: 'forward not available', headers: [] });
+          return;
+        }
+        forward(requestObj, function (res) {
+          try { postResponseToSW(res); }
+          catch (e) { postResponseToSW({ status: 500, body: String(e), headers: [] }); }
+        });
+      } catch (err) {
+        console.error('Error handling SW fetch intercept message', err);
+      }
     });
-    return
-    console.log('SW ready');
   }
 
-  registerSW().then(() => {
-    console.log('SW registered');
-    }).catch(err => {
-    console.error('SW registration failed', err);
-  });
-
-  // Handle messages from the Service Worker for intercepted fetches.
-  // The service worker posts messages with { type: 'FETCH_INTERCEPT', data: reqData }
-  // We call the Go `forward` function (exposed as `forward`) and return the response
-  // back to the service worker as { type: 'FETCH_INTERCEPT_RESPONSE', id, response }.
-  navigator.serviceWorker.addEventListener('message', async function(event) {
-    console.log('SW message received', event.data);
-    try {
-      const msg = event.data;
-      if (!msg || msg.type !== 'FETCH_INTERCEPT') return;
-      const req = msg.data || {};
-
-      // Build headers array expected by proxy.forward: [[name, value], ...]
-      const headersArr = [];
-      if (req.headers && typeof req.headers === 'object') {
-        for (const k of Object.keys(req.headers)) {
-          headersArr.push([k, req.headers[k]]);
-        }
-      }
-
-      // Prepare body as Uint8Array (forward expects a typed array for non-GET/HEAD)
-      let bodyUint8 = new Uint8Array(0);
-      if (req.body !== undefined && req.body !== null && req.body !== '') {
-        if (typeof req.body === 'string') {
-          bodyUint8 = new TextEncoder().encode(req.body);
-        } else if (req.body instanceof ArrayBuffer) {
-          bodyUint8 = new Uint8Array(req.body);
-        } else if (req.body instanceof Uint8Array) {
-          bodyUint8 = req.body;
-        } else {
-          // Fallback: stringify
-          bodyUint8 = new TextEncoder().encode(String(req.body));
-        }
-      }
-
-      const requestObj = {
-        id: req.id,
-        host: req.host,
-        ssheasyHost: window.location.host,
-        sshClientID: req.sshClientID,
-        method: req.method,
-        url: req.url,
-        headers: headersArr,
-        body: bodyUint8,
-      };
-
-      const postResponseToSW = resp => {
-        const payload = { type: 'FETCH_INTERCEPT_RESPONSE', id: req.id, response: resp };
-        if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-          navigator.serviceWorker.controller.postMessage(payload);
-        } else {
-          // fallback to registration.active
-          navigator.serviceWorker.ready.then(reg => {
-            if (reg && reg.active) reg.active.postMessage(payload);
-          }).catch(() => {});
-        }
-      };
-
-      if (typeof forward !== 'function') {
-        postResponseToSW({ status: 500, body: 'forward not available', headers: [] });
-        return;
-      }
-
-      forward(requestObj, function(res) {
-        try {
-          postResponseToSW(res);
-        } catch (e) {
-          postResponseToSW({ status: 500, body: String(e), headers: [] });
-        }
-      });
-    } catch (err) {
-      console.error('Error handling SW fetch intercept message', err);
-    }
-  });
-
-
-  openWebTunel = function(url) {
-    var myID
+  openWebTunel = function (url) {
     fetch('/registerportforward')
-        .then(response => {
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-            return response.text();
-        })
-        .then(data => {
-            console.log('Successfully registered port forward:', data);
-            myID = data;
-            if (myID == null || myID == "" ) {
-              console.error('client id cannot be tetrieved', myID);
-              return
-            }
-            window.open("/portforward/" + myID + "/" + url, '_blank').focus();
-        })
-        .catch(error => {
-            console.error('Error registering port forward:', error);
-        });
+      .then(response => {
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        return response.text();
+      })
+      .then(myID => {
+        if (myID == null || myID == "") {
+          console.error('client id cannot be retrieved', myID);
+          setBanner('Could not open the tunnel: the service worker is not ready yet. Try again in a moment.', true);
+          return;
+        }
+        const w = window.open("/portforward/" + myID + "/" + url, '_blank');
+        if (w) w.focus();
+      })
+      .catch(error => {
+        console.error('Error registering port forward:', error);
+        setBanner('Could not open the tunnel: ' + escapeHtml(error.message), true);
+      });
+  };
+
+  // ----- Terminal -----
+  let lastRows = 0, lastCols = 0, fitQueued = false;
+  function fitNow() {
+    fitQueued = false;
+    if (!fitAddon || !term) return;
+    const el = $id('terminal');
+    if (!el.offsetParent || el.clientWidth === 0 || el.clientHeight === 0) return;
+    fitAddon.fit();
+    if (term.rows !== lastRows || term.cols !== lastCols) {
+      lastRows = term.rows; lastCols = term.cols;
+      if (wasmReady && typeof changeWindowSize === 'function') changeWindowSize(term.rows, term.cols);
+    }
+  }
+  function refit() {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(() => requestAnimationFrame(fitNow));
   }
 
-  $(document).ready(function(){
-    $('#conBtn').prop('disabled',true);
-    $('#hostInp').keyup(function(){ $('#conBtn').prop('disabled', notReady() ? true : false); })
-    $('#portInp').keyup(function(){ $('#conBtn').prop('disabled', notReady() ? true : false); })
-    $('#usrInp').keyup(function(){ $('#conBtn').prop('disabled', notReady() ? true : false); })
-    $('#passInp').keyup(function(){ $('#conBtn').prop('disabled', notReady() ? true : false); })
-    $('#pkInp').keyup(function(){ $('#conBtn').prop('disabled', notReady() ? true : false); })
-    $("#webauthnKeySelect").change(function() { $('#conBtn').prop('disabled', notReady() ? true : false); });
-    $('#pkFile').change(pkFileOpen);
-    $('#msg').hide()
-    $('#errMsg').hide()
-    updateFileBrowserVisibility(false);
-    $('#toggleFileBrowserBtn').on('click', function() {
-        updateFileBrowserVisibility($('#fileBrowserRow').hasClass('d-none'));
+  function initXTerm() {
+    term = new Terminal({
+      fontFamily: '"JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace',
+      fontSize: 14,
+      lineHeight: 1.15,
+      cursorBlink: true,
+      cursorStyle: 'bar',
+      scrollback: 5000,
+      allowProposedApi: true,
+      theme: {
+        background: '#0d1117',
+        foreground: '#e6edf3',
+        cursor: '#22d3a6',
+        cursorAccent: '#0d1117',
+        selectionBackground: 'rgba(34, 211, 166, 0.28)',
+        black: '#484f58', red: '#ff7b72', green: '#3fb950', yellow: '#d29922',
+        blue: '#58a6ff', magenta: '#bc8cff', cyan: '#39c5cf', white: '#b1bac4',
+        brightBlack: '#6e7681', brightRed: '#ffa198', brightGreen: '#56d364', brightYellow: '#e3b341',
+        brightBlue: '#79c0ff', brightMagenta: '#d2a8ff', brightCyan: '#56d4dd', brightWhite: '#ffffff',
+      },
     });
-    renderHistoryList()
-    renderWebauthnKeySelector()
-  });
-  var home = "/";
+    term.loadAddon(new WebLinksAddon.WebLinksAddon());
+    fitAddon = new FitAddon.FitAddon();
+    term.loadAddon(fitAddon);
+    searchAddon = new SearchAddon.SearchAddon();
+    term.loadAddon(searchAddon);
+    serializeAddon = new SerializeAddon.SerializeAddon();
+    term.loadAddon(serializeAddon);
+    term.open($id('terminal'));
+    fitNow();
 
-};
+    const dim = '\x1b[2m', bold = '\x1b[1m', acc = '\x1b[38;2;34;211;166m', rst = '\x1b[0m';
+    term.write(bold + acc + 'WebSSH' + rst + bold + ' — SSH to your machine from anywhere, right in your browser.' + rst + '\r\n\r\n');
+    term.write('WebSSH is an SSH/SFTP client built on Go\'s SSH and SFTP libraries, compiled to WebAssembly so you can connect to your machine directly from your browser.\r\n\r\n');
+    term.write('No credentials or other plain text information is shared with our servers. Our servers only tunnel the packets from your browser to the machine you connect to. ' +
+      'They see only the same information that is visible to any router or other computer on the network when you use OpenSSH or another command line client.\r\n\r\n');
+    term.write('Fill out the connection details and click ' + acc + 'Connect' + rst + '. Once the remote host answers, you\'ll be shown the fingerprint of the server key and can decide whether to continue. ' +
+      'After connecting, type your commands into this terminal or browse/manage your files in the file browser below it.\r\n\r\n');
+    term.write(dim + 'Source code: ' + rst + 'https://github.com/hullarb/ssheasy\r\n');
 
-    </script>
-    <style>
-      html {
-        height: 100%;
-        overflow: hidden; /* Prevent scrollbars on html that might affect vh/100% calculations */
-      }
-      body {
-        height: 100vh; /* Directly use viewport height for the body */
-        margin: 0;
-        overflow: hidden; /* Prevent scrollbars on body */
-        display: flex; /* Make body a flex container */
-        flex-direction: column; /* So its direct child can grow to fill it */
-      }
-      /* Target the main outermost container-fluid */
-      body > .container-fluid:first-of-type {
-        height: 100%; /* Make this container take 100% of the body's height */
-        display: flex;
-        flex-direction: column;
-        min-height: 0; /* Still important for flex children within this container */
-      }
-      #termContainer {
-        flex-grow: 1 !important; /* Allows #termContainer to expand (added !important) */
-        /* d-flex flex-column is usually set by class, but ensure it for CSS specificity */
-        flex-shrink: 1; /* Allow terminal container to shrink if needed */
-        min-height: 0; /* Allow shrinking below content size, can help flex-grow */
-      }
-      /* NEW: Wrapper for terminal and file browser sections */
-      #mainContentArea {
-        display: flex;
-        flex-direction: column;
-        /* height will be set by JavaScript after connection */
-        overflow: hidden; /* Prevent its own scrollbars if content overflows, children handle scroll */
-        min-height: 0; /* Allow shrinking, good practice for nested flex */
-      }
+    new ResizeObserver(refit).observe($id('terminal'));
+    window.addEventListener('resize', refit);
+    // Glyph metrics can change once web fonts finish loading.
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+  }
 
-      #fileBrowserRow {
-        flex-basis: 350px; /* Suggest an initial height for the file browser row */
-        flex-shrink: 1;   /* Allow file browser row to shrink if space is tight */
-        overflow: hidden; /* Prevent its content from overflowing and causing scroll issues */
-      }
-
-      .iframe-container {
-  overflow: hidden;
-  padding-top: 56.25%;
-  position: relative;
-}
- 
-.iframe-container iframe {
-   border: 0;
-   height: 100%;
-   left: 0;
-   position: absolute;
-   top: 0;
-   width: 100%;
-}
-.nopad {
-  padding-left:0
-}
-.row {
-  padding-top: 5px;
-}
-
-ul {
-  list-style-type: none;
-  padding: 0;
-  width: 15rem;
-  height: 180px;
-  overflow-y: scroll;
-}
-
-li {
-  display: flex;
-}
-
-li button {
-  background: white;
-  color: red;
-  margin-right: .5rem;
-  border-radius: 10px;
-  border: none;
-}
-</style>
-</head>
-  <body>
-      <div id="fingerprintModal" class="modal" tabindex="-1" role="dialog">
-          <div class="modal-dialog" role="document">
-            <div class="modal-content">
-              <div class="modal-header">
-                <h5 class="modal-title">Server fingerprint</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close" onclick="acceptFingerprint(false);">
-                  <span aria-hidden="true">&times;</span>
-                </button>
-              </div>
-              <div id="fingerprintMsg" class="modal-body">
-                
-              </div>
-              <div class="modal-footer">
-                <button type="button" class="btn btn-primary" data-dismiss="modal"   onclick="acceptFingerprint(true);">Yes</button>
-                <button type="button" class="btn btn-secondary" data-dismiss="modal" onclick="acceptFingerprint(false);">No</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      
-        <div id="reconnectModal" class="modal" tabindex="-1" role="dialog">
-          <div class="modal-dialog" role="document">
-            <div class="modal-content">
-              <div class="modal-header">
-                <h5 class="modal-title">Connection lost</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close" onclick="reconnect(false);">
-                  <span aria-hidden="true">&times;</span>
-                </button>
-              </div>
-              <div id="connLostMsg" class="modal-body">
-                  The connection to your server was interrupted.
-                  Do you want to reconnect?
-              </div>
-              <div class="modal-footer">
-                <button type="button" class="btn btn-primary" data-dismiss="modal"   onclick="reconnect(true);">Yes</button>
-                <button type="button" class="btn btn-secondary" data-dismiss="modal" onclick="reconnect(false);">No</button>
-              </div>
-            </div>
-          </div>
-        </div>   
-          
-        <div id="createKeyModal" class="modal" tabindex="-1" role="dialog">
-          <div class="modal-dialog" role="document">
-            <div class="modal-content">
-              <div class="modal-header">
-                <h5 class="modal-title">Create a Webauthn key</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                  <span aria-hidden="true">&times;</span>
-                </button>
-              </div>
-              <div  class="modal-body">
-                <form>
-                <div class="form-group row">
-                  <label class="col-sm-4 col-form-label"> Name of the key </label>
-                  <div class="col-sm-8">
-                    <input id="wauthnKeyName" type="text"  class="form-control" title="The name you can use later to select the key">
-                  </div>
-                </div>
-                <div class="form-group row">
-                  <label class="col-sm-4 col-form-label"> Type of the key </label>
-                  <div class="col-sm-8">
-                  <div class="form-check-inline">
-                    <input class="form-check-input" type="radio" name="wauthnKeyType" id="wauthnKeyTypePlatform" value="platform" checked>
-                    <label class="form-check-label" for="wauthnKeyTypePlatform" title="The key is stored and managed by the current browser">
-                      Platform
-                    </label>
-                  </div>
-                  <div class="form-check">
-                    <input class="form-check-input" type="radio" name="wauthnKeyType" id="wauthnKeyTypeCrossPlatform " value="cross-platform">
-                    <label class="form-check-label" for="wauthnKeyTypeCrossPlatform" title="The key is stored and managed by an external device, eg. your phone or YubiKey">
-                      Cross-platform
-                    </label>
-                  </div>
-                  </div>
-                </div>
-              </form>
-              </div>
-              <div class="modal-footer">
-                <button id="wauthnKeyCreateBtn" type="button" class="btn btn-primary" data-dismiss="modal"   onclick="createPublicKey($('#wauthnKeyName').val(),$('input[name=\'wauthnKeyType\']:checked').val());">Create</button>
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div id="forwardModal" class="modal" tabindex="-1" role="dialog">
-          <div class="modal-dialog" role="document">
-            <div class="modal-content">
-              <div class="modal-header">
-                <h5 class="modal-title">Open SSH tunnel</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                  <span aria-hidden="true">&times;</span>
-                </button>
-              </div>
-              <div  class="modal-body">
-                <p>You can open a tunnel through the SSH connection to a web endpoint/url accessible only locally on the server or on other host from the server. <br>
-                  After specifying the target url and clicking on Open the url will be opened in a new browser tab. </p>
-                <p>Always specify a full url with protocol (http:// or https://). If you provided a hostname not an IP and there's an issue try it with an IP address. 
-                  Currently hostnames are resolved by executing a 'getent ahosts HOSTNAME' command on the ssh server that might be not available or fail there.
-                </p>
-                <p>NOTE: this feature is currently in beta, maybe loading certain web pages fail or renders them partially broken.</p>
-                <input id="forwardUrlTxt" type="text" placeholder="local or remote url eg. http://localhost:8080" class="form-control" >
-                
-              </div>
-              <div class="modal-footer">
-                <button type="button" class="btn btn-primary" data-dismiss="modal"   onclick="openWebTunel($('#forwardUrlTxt').val());">Open</button>
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      
-    <div class="container-fluid" > 
-      <div id="headerRow" class="row" >  
-        <div class="row">
-          <div class="col-12">
-              <div id="msg" class="alert alert-primary" role="alert"></div>
-              <div id="errMsg" class="alert alert-danger" role="alert">  </div>
-          </div>
-        </div>
-      </div>
-      <div id="conPan" class="row" >  
-        <div  class="container col-8 align-self-center" > 
-          <div class="row" >
-            <input id="usrInp" type="text" placeholder="User" class="form-control col-3" value="root">
-            <input id="hostInp" type="text" placeholder="Host to Connect" class="form-control col-5" value="testssh">
-            <input id="portInp" type="number" placeholder="Port" class="form-control col-2" value="22">
-            <div class="col-2">
-              <label title="If checked then connection is not proxied through the websocket proxy of ssheasy, but it goes directly to the provided host and port. On the provided addrees a websocket proxy is expected to listen. Useful if you have your own proxy setup (like websockify or something similar).">
-                <input id="bypassProxyInp" type="checkbox" /> Bypass proxy
-              </label>
-            </div>
-          </div>
-          <div class="row">
-              <input id="passInp" type="password" placeholder="Password/Passphrase" class="form-control col-3" value="root">
-              <textarea id="pkInp" rows=1 placeholder="Private Key" class="form-control col-5"></textarea>
-              <label class="btn btn-link col-2">
-                  Select key file <input id="pkFile" type="file" hidden>
-              </label>
-          </div>
-          <div class="row">
-            <div class="form-group col-3 nopad">
-              <label for="webauthnKeySelect"></label>
-              <select class="form-control" id="webauthnKeySelect">
-                <option selected>Select Webauthn Key</option>
-              </select>
-            </div>
-            <button type="button" class="btn btn-link col-3" onclick="showCreatePublicKey();">Create Webauthn Key</button>
-            <div class="col-3">
-              <a type="button" class="btn btn-link col-3" href="webauthn.html" target="_blank">Learn more</a>
-            </div>
-            <button id="conBtn" type="button" class="btn btn-primary col-3" 
-              onclick="$('#conBtn').prop('disabled',true);showMsg('Connecting...');initConnection(term.rows, term.cols,$('#hostInp').val(),Number($('#portInp').val()),$('#usrInp').val(),$('#passInp').val(),$('#pkInp').val(), $('#bypassProxyInp').is(':checked'), false, $('#webauthnKeySelect').val() > -1);">Connect</button>
-          </div>   
-        </div>
-        <div class="col-3">
-          <div id="historyListContainer">
-            <ul id="historyList"></ul>
-          </div>
-        </div>
-      </div>
-      <div id="mainContentArea"> <!-- NEW WRAPPER for terminal and file browser -->
-        <!-- termContainer will now grow due to flex-grow: 1 in CSS (within mainContentArea) -->
-        <div id="termContainer" class="d-flex flex-column"> <!-- REMOVED container-fluid -->
-          <div class="row flex-fill" style="min-height: 0;"> <!-- This row should take up most of termContainer's height -->
-            <!-- #terminal will take 100% height of its flex-fill parent -->
-            <div id="terminal" class="col d-flex flex-column h-100" style="min-height: 0;">
-            </div>
-          </div>
-          <div class="row">
-            <div id="conInf" class="col-2 align-self-center" >
-            </div>
-                <button type="button" class="btn btn-link col-md-2" onclick=" $('#forwardModal').modal('show');">Open URL through SSH Tunnel</button>
-                <input id="searchTxt" type="text" placeholder="Find" class="form-control col-md-2" >
-                <div class="col-md-1" style="padding-left: 20pt;padding-top: 7px;">
-                  <label class="form-check-label"> <input type="checkbox" class="form-check-input" id="matchCaseChb" >Match Case</label>
-                </div>
-                <button type="button" class="btn btn-link col-md-1" onclick="searchAddon.findNext($('#searchTxt').val(),{caseSensitive:  $('#matchCaseChb').prop('checked')})">Find Next</button>
-                <button type="button" class="btn btn-link col-md-1" onclick="searchAddon.findPrevious($('#searchTxt').val(),{caseSensitive:  $('#matchCaseChb').prop('checked')})">Find Previous</button>
-                <button type="button" class="btn btn-link col-md-1" onclick="toggleFullScreen();">Toggle Fullscreen</button>
-                <button id="toggleFileBrowserBtn" type="button" class="btn btn-link col-md-1">Show File Browser</button>
-                <button type="button" class="btn btn-link col-md-1" onclick="downloadHistory('ssheasy.txt');" title="Download the history of your terminal session">Download</button>
-          </div>
-        </div>
-
-        <div id="fileBrowserRow" class="row d-none"> <!-- fileBrowserRow starts hidden, also inside mainContentArea -->
-                    <div class="iframe-container col-md-10 offset-md-1">
-                  <iframe id="fbFrame"></iframe>
-              </div>
-        </div>
-      </div> <!-- End of mainContentArea -->
-
-      <div id="footerRow" class="row"> <!-- Footer remains a direct child of the outermost container-fluid -->
-          &copy; 2019 Bela Hullar info@ssheasy.com
-      </div>
-    </div> <!-- End of outermost container-fluid -->
-   
-   <script>
-      var term;
-      var searchAddon;
-      var serializeAddon; 
-      var fitAddon; // Declare fitAddon here to make it accessible in updateFileBrowserVisibility
-
-      function initXTerm() {
-        term = new Terminal();
-        term.loadAddon(new WebLinksAddon.WebLinksAddon());
-        fitAddon = new FitAddon.FitAddon(); // Initialize the shared fitAddon
-        term.loadAddon(fitAddon); 
-        searchAddon = new SearchAddon.SearchAddon();
-        term.loadAddon(searchAddon);
-        serializeAddon = new SerializeAddon.SerializeAddon();
-        term.loadAddon(serializeAddon);
-        term.open(document.getElementById('terminal'));
-        fitAddon.fit();
-        term.write('SSH to your machine from anywhere with the SSH client running directly in your browser.');
-        term.write('\n\n\r');
-        term.write('WebSSH is SSH/SFTP client built on golang\'s SSH and SFTP library, compiled to Web Assembly to allow you to connect to your machine directly from your browser.');
-        term.write('\n\r');
-        term.write('No credentials or other plain text information is shared with our servers. Our servers only tunneling the packets from your browser to the machine you connect.');
-        term.write('They see only the same information that is visible for any router or other computer on the network when you use OpenSSH or other command line client.');
-        term.write('\n\r');
-        term.write('\n\r');
-        term.write('Just fill out the connection information and click connect to initiate the SSH session, once the remote hosts answers a pop up will show you the fingerprint of the server key and you can decide whether you want to continue with the connection.');
-        term.write('After successfully connecting you can just type your command into this Xterm.js console or browse/manage your files in the filemanager opens below the console.');
-        term.write('\n\r');
-        term.write('\n\r');
-        term.write('Source code available on github: https://github.com/hullarb/ssheasy');
-        term.write('\n\r');
-        fitAddon.fit();
-        const resizeObserver = new ResizeObserver((entries) => {
-          fitAddon.fit();
-          changeWindowSize(term.rows, term.cols);
-          console.log("Size changed",term.rows, term.cols);
-        });
-        resizeObserver.observe(document.getElementById('terminal'));
-      }
-      initXTerm();
-    </script>
-    <noscript>
-        SSH to your machine from anywhere with the SSH client running directly in your browser.
-        WebSSH is SSH/SFTP client built on golang\'s SSH and SFTP library, compiled to Web Assembly to allow you to connect to your machine directly from your browser.
-        No credentials or other plain text information is shared with our servers. Our servers only tunneling the packets from your browser to the machine you connect.
-        They see only the same information that is visible for any router or other computer on the network when you use OpenSSH or other command line client.
-        Just fill out the connection information and click connect to initiate the SSH session, once the remote hosts answers a pop up will show you the fingerprint of the server key and you can decide whether you want to continue with the connection.
-        After successfully connecting you can just type your command into this Xterm.js console or browse/manage your files in the filemanager opens below the console.
-    </noscript>
-  </body>
+  initXTerm();
+  renderHistoryList();
+  renderWebauthnKeySelector();
+  updateReady();
+  </script>
+  <noscript>
+    SSH to your machine from anywhere with the SSH client running directly in your browser.
+    WebSSH is an SSH/SFTP client built on Go's SSH and SFTP libraries, compiled to WebAssembly to allow you to connect to your machine directly from your browser.
+    No credentials or other plain text information is shared with our servers. Our servers only tunnel the packets from your browser to the machine you connect to.
+  </noscript>
+</body>
 </html>
