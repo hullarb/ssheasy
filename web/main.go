@@ -25,6 +25,11 @@ var (
 
 var fpAccepted chan bool
 
+// closedByUser is set for the current connection when the user disconnects on
+// purpose, so the stream readers don't report the resulting EOF as a lost
+// connection. Each connection gets its own flag.
+var closedByUser *bool
+
 func main() {
 
 	var onData js.Value
@@ -41,6 +46,8 @@ func main() {
 			}
 			host, port := args[2].String(), args[3].Int()
 			usr, pass, key, bypassProxy, bypassFingerprint, useWebauthKey := args[4].String(), args[5].String(), args[6].String(), args[7].Bool(), args[8].Bool(), args[9].Bool()
+			userClosed := new(bool)
+			closedByUser = userClosed
 			var err error
 			sshCon, err = con(host, port, bypassProxy)
 			if err != nil {
@@ -127,7 +134,7 @@ func main() {
 				sshCon.Close()
 				return
 			}
-			forwardOutStreams(so, se, sshCon)
+			forwardOutStreams(so, se, sshCon, userClosed)
 			inp, err := session.StdinPipe()
 			if err != nil {
 				js.Global().Call("showErr", fmt.Sprintf("failed to open stdin: %v", err))
@@ -177,7 +184,9 @@ func main() {
 					return nil
 				}
 				if _, err := inp.Write([]byte(args[0].String())); err != nil {
-					js.Global().Call("showReconnect", err.Error())
+					if !*userClosed {
+						js.Global().Call("showReconnect", err.Error())
+					}
 					fmt.Printf("error writing to stdin: %v]\n", err)
 					return fmt.Errorf("error writing to stdin: %v]\n", err)
 				}
@@ -204,7 +213,32 @@ func main() {
 		return nil
 	})
 
+	closeConn := js.FuncOf(func(this js.Value, args []js.Value) interface{} {
+		if closedByUser != nil {
+			*closedByUser = true
+		}
+		if !onData.IsUndefined() {
+			onData.Call("dispose")
+			onData = js.Undefined()
+		}
+		s, c, n := session, sshClient, sshCon
+		session, sshClient, sshCon = nil, nil, nil
+		go func() {
+			if s != nil {
+				s.Close()
+			}
+			if c != nil {
+				c.Close()
+			}
+			if n != nil {
+				n.Close()
+			}
+		}()
+		return nil
+	})
+
 	js.Global().Set("initConnection", init)
+	js.Global().Set("closeConnection", closeConn)
 	js.Global().Set("acceptFingerprint", js.FuncOf(acceptFP))
 	js.Global().Set("changeWindowSize", wc)
 	initFileBrowserAPI()
@@ -247,13 +281,15 @@ func FingerprintMD5(key ssh.PublicKey) string {
 	return out
 }
 
-func forwardOutStreams(o, e io.Reader, con net.Conn) {
+func forwardOutStreams(o, e io.Reader, con net.Conn, userClosed *bool) {
 	go func() {
 		ob := make([]byte, 2048)
 		for {
 			n, err := o.Read(ob)
 			if err != nil {
-				js.Global().Call("showReconnect", err.Error())
+				if !*userClosed {
+					js.Global().Call("showReconnect", err.Error())
+				}
 				fmt.Printf("error reading from stdout: %v]\n", err)
 				con.Close()
 				return
@@ -267,7 +303,9 @@ func forwardOutStreams(o, e io.Reader, con net.Conn) {
 		for {
 			n, err := e.Read(eb)
 			if err != nil {
-				js.Global().Call("showReconnect", err.Error())
+				if !*userClosed {
+					js.Global().Call("showReconnect", err.Error())
+				}
 				fmt.Printf("error reading from stderr: %v]\n", err)
 				con.Close()
 				return

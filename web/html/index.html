@@ -3,7 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
+  <script>
+    // Apply the saved theme before first paint. Dark is the default.
+    document.documentElement.dataset.theme = localStorage.getItem("theme") === "light" ? "light" : "dark";
+  </script>
   <title>WebSSH Client</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2322d3a6'/%3E%3Cpath d='M9 11l6 5-6 5M17 22h7' stroke='%230b0f14' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 
@@ -15,7 +19,14 @@
   <script src="node_modules/@xterm/addon-serialize/lib/addon-serialize.js"></script>
   <script src="wasm_exec.js"></script>
 
+  <link rel="preload" href="fonts/JetBrainsMonoNerdFontMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <style>
+    /* JetBrains Mono patched with Nerd Font glyphs (OFL, see fonts/OFL.txt). */
+    @font-face { font-family: "JetBrainsMono Nerd Font Mono"; src: url("fonts/JetBrainsMonoNerdFontMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+    @font-face { font-family: "JetBrainsMono Nerd Font Mono"; src: url("fonts/JetBrainsMonoNerdFontMono-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+    @font-face { font-family: "JetBrainsMono Nerd Font Mono"; src: url("fonts/JetBrainsMonoNerdFontMono-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+    @font-face { font-family: "JetBrainsMono Nerd Font Mono"; src: url("fonts/JetBrainsMonoNerdFontMono-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+
     :root {
       --bg: #0b0f14;
       --panel: #11161d;
@@ -31,21 +42,61 @@
       --danger: #f87171;
       --danger-bg: rgba(248, 113, 113, .1);
       --info-bg: rgba(34, 211, 166, .08);
+      --warn: #fbbf24;
+      --danger-text: #fecaca;
+      --btn-hover: #1c2430;
+      --code-bg: rgba(255,255,255,.06);
+      --scroll-thumb: #2a3340;
+      --term-bg: #0d1117;
+      --focus-ring: rgba(34,211,166,.15);
+      --accent-soft: rgba(34,211,166,.25);
+      --shadow: 0 24px 70px rgba(0,0,0,.55);
+      --backdrop: rgba(3, 6, 10, .65);
+      color-scheme: dark;
       --radius: 10px;
       --radius-sm: 7px;
       --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
     }
 
+    :root[data-theme=light] {
+      --bg: #f6f8fa;
+      --panel: #ffffff;
+      --panel-2: #f0f3f6;
+      --border: #d8dee4;
+      --border-strong: #c3ccd5;
+      --text: #1f2328;
+      --muted: #59636e;
+      --faint: #818b98;
+      --accent: #0b8f71;
+      --accent-hover: #097a60;
+      --accent-ink: #ffffff;
+      --danger: #cf222e;
+      --danger-bg: rgba(207, 34, 46, .08);
+      --info-bg: rgba(11, 143, 113, .08);
+      --warn: #b7791f;
+      --danger-text: #a40e26;
+      --btn-hover: #e6eaef;
+      --code-bg: rgba(31,35,40,.05);
+      --scroll-thumb: #c3ccd5;
+      --term-bg: #ffffff;
+      --focus-ring: rgba(11,143,113,.18);
+      --accent-soft: rgba(11,143,113,.3);
+      --shadow: 0 20px 60px rgba(31,35,40,.18);
+      --backdrop: rgba(31, 35, 40, .35);
+      color-scheme: light;
+    }
+
     *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     html, body {
       height: 100%;
       margin: 0;
     }
-    html { scrollbar-color: #2a3340 transparent; }
+    html { scrollbar-color: var(--scroll-thumb) transparent; }
     ::-webkit-scrollbar { width: 10px; height: 10px; }
-    ::-webkit-scrollbar-thumb { background: #2a3340; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+    ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
     ::-webkit-scrollbar-track { background: transparent; }
 
     body {
@@ -62,7 +113,7 @@
     code {
       font-family: var(--mono);
       font-size: 12.5px;
-      background: rgba(255,255,255,.06);
+      background: var(--code-bg);
       border: 1px solid var(--border);
       border-radius: 5px;
       padding: 1px 5px;
@@ -77,6 +128,11 @@
       display: grid;
       grid-template-rows: auto auto 1fr;
     }
+    /* Pin rows explicitly: the banner is display:none when empty and must not
+       shift the main area into an auto-sized row. */
+    .topbar { grid-row: 1; }
+    .banner { grid-row: 2; }
+    .main { grid-row: 3; }
 
     .topbar {
       display: flex;
@@ -128,9 +184,9 @@
       background: var(--faint);
       flex: none;
     }
-    .status.connecting .dot { background: #fbbf24; animation: pulse 1s ease-in-out infinite; }
+    .status.connecting .dot { background: var(--warn); animation: pulse 1s ease-in-out infinite; }
     .status.connected { color: var(--text); }
-    .status.connected .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(34,211,166,.2); }
+    .status.connected .dot { background: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
     @keyframes pulse { 50% { opacity: .3; } }
 
     .spacer { flex: 1; }
@@ -161,6 +217,9 @@
     .icon-btn.active { background: var(--panel-2); color: var(--accent); border-color: var(--border); }
     .icon-btn:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .icon-btn .label { font-size: 13px; }
+    .icon-btn.danger:hover { background: var(--danger-bg); color: var(--danger); }
+    /* Set from JS when the top bar runs out of room. */
+    .topbar.compact .disconnect-btn .label { display: none; }
 
     /* search */
     .search {
@@ -203,7 +262,7 @@
       min-width: 0;
     }
     .banner.show { display: flex; }
-    .banner.error { background: var(--danger-bg); color: #fecaca; }
+    .banner.error { background: var(--danger-bg); color: var(--danger-text); }
     .banner .banner-icon { color: var(--accent); margin-top: 2px; }
     .banner.error .banner-icon { color: var(--danger); }
     .banner .banner-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -276,7 +335,7 @@
     .input::placeholder { color: var(--faint); }
     .input:focus, .select:focus {
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(34,211,166,.15);
+      box-shadow: 0 0 0 3px var(--focus-ring);
     }
     .select {
       appearance: none;
@@ -333,7 +392,7 @@
       transition: background .12s, border-color .12s, opacity .12s;
       white-space: nowrap;
     }
-    .btn:hover { background: #1c2430; }
+    .btn:hover { background: var(--btn-hover); }
     .btn-primary {
       background: var(--accent);
       border-color: var(--accent);
@@ -422,7 +481,7 @@
       flex: 1 1 auto;
       min-height: 160px;
       min-width: 0;
-      background: #0d1117;
+      background: var(--term-bg);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       overflow: hidden;
@@ -442,11 +501,11 @@
     #terminal .xterm { height: 100%; }
     #terminal .xterm-viewport {
       background-color: transparent !important;
-      scrollbar-color: #2a3340 transparent;
+      scrollbar-color: var(--scroll-thumb) transparent;
     }
     #terminal .xterm-viewport::-webkit-scrollbar { width: 10px; }
     #terminal .xterm-viewport::-webkit-scrollbar-thumb {
-      background: #2a3340; border-radius: 10px; border: 3px solid #0d1117;
+      background: var(--scroll-thumb); border-radius: 10px; border: 3px solid var(--term-bg);
     }
     #terminal .xterm-viewport::-webkit-scrollbar-track { background: transparent; }
 
@@ -473,6 +532,11 @@
     .iframe-container { flex: 1; min-height: 0; background: #fff; }
     .iframe-container iframe { border: 0; width: 100%; height: 100%; display: block; }
 
+    /* theme toggle: show the icon for the theme you'd switch to */
+    #themeBtn .i-sun { display: none; }
+    :root[data-theme=dark] #themeBtn .i-sun { display: block; }
+    :root[data-theme=dark] #themeBtn .i-moon { display: none; }
+
     /* Toolbar shown only when connected */
     .when-connected { display: none !important; }
     body.is-connected .when-connected { display: flex !important; }
@@ -486,10 +550,10 @@
       border-radius: 14px;
       background: var(--panel);
       color: var(--text);
-      box-shadow: 0 24px 70px rgba(0,0,0,.55);
+      box-shadow: var(--shadow);
     }
     dialog.wide { width: min(600px, calc(100vw - 32px)); }
-    dialog::backdrop { background: rgba(3, 6, 10, .65); backdrop-filter: blur(3px); }
+    dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
     dialog[open] { animation: pop .16s ease-out; }
     @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
     .dlg-head {
@@ -500,10 +564,10 @@
       width: 34px; height: 34px; border-radius: 9px;
       display: grid; place-items: center; flex: none;
       background: var(--info-bg); color: var(--accent);
-      border: 1px solid rgba(34,211,166,.25);
+      border: 1px solid var(--accent-soft);
     }
-    .dlg-head .dlg-icon.warn { background: rgba(251,191,36,.1); color: #fbbf24; border-color: rgba(251,191,36,.25); }
-    .dlg-head .dlg-icon.danger { background: var(--danger-bg); color: var(--danger); border-color: rgba(248,113,113,.25); }
+    .dlg-head .dlg-icon.warn { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+    .dlg-head .dlg-icon.danger { background: var(--danger-bg); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
     .dlg-head h3 { margin: 0; font-size: 16px; font-weight: 650; flex: 1; }
     .dlg-body { padding: 14px 20px 6px; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
     .dlg-body p { margin: 0 0 10px; }
@@ -535,7 +599,7 @@
     .radio-card b { display: block; color: var(--text); font-weight: 550; font-size: 13px; }
     .radio-card small { color: var(--faint); font-size: 11.5px; line-height: 1.35; display: block; }
     .note {
-      border-left: 2px solid #fbbf24;
+      border-left: 2px solid var(--warn);
       padding: 4px 0 4px 10px;
       font-size: 12.5px;
       color: var(--muted);
@@ -574,6 +638,7 @@
       <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
       <symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+      <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
       <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
       <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></symbol>
@@ -583,6 +648,8 @@
       <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
       <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
     </defs>
   </svg>
@@ -618,7 +685,15 @@
         <button type="button" class="icon-btn" onclick="toggleFullScreen();" title="Toggle fullscreen">
           <svg class="icon"><use href="#i-expand"/></svg>
         </button>
+        <button type="button" class="icon-btn danger disconnect-btn" onclick="disconnect();" title="Close the SSH connection">
+          <svg class="icon"><use href="#i-power"/></svg><span class="label">Disconnect</span>
+        </button>
+        <span class="tool-sep"></span>
       </div>
+      <button id="themeBtn" type="button" class="icon-btn" onclick="toggleTheme()" title="Switch theme" aria-label="Switch theme">
+        <svg class="icon i-sun"><use href="#i-sun"/></svg>
+        <svg class="icon i-moon"><use href="#i-moon"/></svg>
+      </button>
     </header>
 
     <!-- Messages -->
@@ -1056,6 +1131,29 @@
     }
   };
 
+  // Show the Disconnect button as just the power icon when the top bar can't fit
+  // everything. Measure with the label shown, then hide it if anything overflows
+  // (the spacer collapsing to nothing means the bar is already full).
+  function updateTopbarCompact() {
+    const bar = document.querySelector('.topbar');
+    const spacer = bar.querySelector('.spacer');
+    bar.classList.remove('compact');
+    if (!document.body.classList.contains('is-connected')) return;
+    if (bar.scrollWidth > bar.clientWidth || spacer.offsetWidth < 1) bar.classList.add('compact');
+  }
+  new ResizeObserver(updateTopbarCompact).observe(document.querySelector('.topbar'));
+  new MutationObserver(updateTopbarCompact).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  // The connection status text (user@host) changes how much room is left too.
+  new MutationObserver(updateTopbarCompact).observe($id('conInf'), { childList: true, subtree: true, characterData: true });
+
+  function disconnect() {
+    if (typeof closeConnection === 'function') closeConnection();
+    const d = $id('reconnectModal');
+    if (d.open) d.close();
+    reconnect(false);
+    if (term) term.write('\r\n\x1b[2m[disconnected]\x1b[0m\r\n');
+  }
+
   function handleConnectFromQuery() {
     const url = new URL(window.location.href);
     if (url.pathname !== "/connect") return;
@@ -1336,26 +1434,55 @@
     requestAnimationFrame(() => requestAnimationFrame(fitNow));
   }
 
+  const TERM_THEMES = {
+    dark: {
+      background: '#0d1117',
+      foreground: '#e6edf3',
+      cursor: '#22d3a6',
+      cursorAccent: '#0d1117',
+      selectionBackground: 'rgba(34, 211, 166, 0.28)',
+      black: '#484f58', red: '#ff7b72', green: '#3fb950', yellow: '#d29922',
+      blue: '#58a6ff', magenta: '#bc8cff', cyan: '#39c5cf', white: '#b1bac4',
+      brightBlack: '#6e7681', brightRed: '#ffa198', brightGreen: '#56d364', brightYellow: '#e3b341',
+      brightBlue: '#79c0ff', brightMagenta: '#d2a8ff', brightCyan: '#56d4dd', brightWhite: '#ffffff',
+    },
+    light: {
+      background: '#ffffff',
+      foreground: '#1f2328',
+      cursor: '#0b8f71',
+      cursorAccent: '#ffffff',
+      selectionBackground: 'rgba(11, 143, 113, 0.22)',
+      black: '#24292f', red: '#cf222e', green: '#116329', yellow: '#7d4e00',
+      blue: '#0969da', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',
+      brightBlack: '#57606a', brightRed: '#a40e26', brightGreen: '#1a7f37', brightYellow: '#633c01',
+      brightBlue: '#218bff', brightMagenta: '#a475f9', brightCyan: '#3192aa', brightWhite: '#8c959f',
+    },
+  };
+
+  function currentTheme() {
+    return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  }
+
+  function toggleTheme() {
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('theme', next);
+    if (term) term.options.theme = TERM_THEMES[next];
+    $id('themeBtn').title = next === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  }
+
+  const TERM_FONT = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
+
   function initXTerm() {
     term = new Terminal({
-      fontFamily: '"JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace',
+      fontFamily: TERM_FONT,
       fontSize: 14,
       lineHeight: 1.15,
       cursorBlink: true,
       cursorStyle: 'bar',
       scrollback: 5000,
       allowProposedApi: true,
-      theme: {
-        background: '#0d1117',
-        foreground: '#e6edf3',
-        cursor: '#22d3a6',
-        cursorAccent: '#0d1117',
-        selectionBackground: 'rgba(34, 211, 166, 0.28)',
-        black: '#484f58', red: '#ff7b72', green: '#3fb950', yellow: '#d29922',
-        blue: '#58a6ff', magenta: '#bc8cff', cyan: '#39c5cf', white: '#b1bac4',
-        brightBlack: '#6e7681', brightRed: '#ffa198', brightGreen: '#56d364', brightYellow: '#e3b341',
-        brightBlue: '#79c0ff', brightMagenta: '#d2a8ff', brightCyan: '#56d4dd', brightWhite: '#ffffff',
-      },
+      theme: TERM_THEMES[currentTheme()],
     });
     term.loadAddon(new WebLinksAddon.WebLinksAddon());
     fitAddon = new FitAddon.FitAddon();
@@ -1367,7 +1494,7 @@
     term.open($id('terminal'));
     fitNow();
 
-    const dim = '\x1b[2m', bold = '\x1b[1m', acc = '\x1b[38;2;34;211;166m', rst = '\x1b[0m';
+    const dim = '\x1b[2m', bold = '\x1b[1m', acc = '\x1b[36m', rst = '\x1b[0m';
     term.write(bold + acc + 'WebSSH' + rst + bold + ' — SSH to your machine from anywhere, right in your browser.' + rst + '\r\n\r\n');
     term.write('WebSSH is an SSH/SFTP client built on Go\'s SSH and SFTP libraries, compiled to WebAssembly so you can connect to your machine directly from your browser.\r\n\r\n');
     term.write('No credentials or other plain text information is shared with our servers. Our servers only tunnel the packets from your browser to the machine you connect to. ' +
@@ -1379,10 +1506,17 @@
     new ResizeObserver(refit).observe($id('terminal'));
     window.addEventListener('resize', refit);
     // Glyph metrics can change once web fonts finish loading.
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+    // xterm measures the cell size when the font option is set, so re-apply it once
+    // the web font has actually loaded (it isn't used on the page until then).
+    if (document.fonts && document.fonts.load) {
+      Promise.all(['400', '700'].map(w => document.fonts.load(w + ' 14px "JetBrainsMono Nerd Font Mono"')))
+        .then(() => { term.options.fontFamily = 'monospace'; term.options.fontFamily = TERM_FONT; refit(); })
+        .catch(() => {});
+    }
   }
 
   initXTerm();
+  $id('themeBtn').title = currentTheme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
   renderHistoryList();
   renderWebauthnKeySelector();
   updateReady();
