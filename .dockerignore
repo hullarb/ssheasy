@@ -1,0 +1,7 @@
+# The web image (nginx/Dockerfile) is built with the repo root as context but
+# only needs web/ and nginx/. Excluding everything else keeps the context small
+# and avoids unreadable runtime dirs such as ssh_conf/ (owned by the
+# testopenssh container) breaking the build.
+*
+!web
+!nginx
